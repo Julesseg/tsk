@@ -118,6 +118,9 @@ struct TaskDayPagingPages: ViewModifier {
                     Rectangle().padding(.vertical, -geometry.size.height)
                 }
         }
+        .task(id: paging.pendingJump) { [jump = paging.pendingJump] in
+            if let jump { await paging.prepare(jump, store: store, source: calendar.source) }
+        }
         .task(id: neighbors) { await loadNeighbors(neighbors) }
         .sensoryFeedback(.selection, trigger: store.displayedDay)
         .onDisappear { paging.reset() }
@@ -125,15 +128,18 @@ struct TaskDayPagingPages: ViewModifier {
 
     private func loadNeighbors(_ neighbors: Neighbors) async {
         let day = neighbors.day
-        var pages = paging.pages.filter { $0.key == day }
-        var calendars = paging.calendars.filter { $0.key == day }
+        var pages: [Date: [TaskRecord]] = [:]
+        var calendars: [Date: TodayCalendarSnapshot] = [:]
         for direction in [-1, 1] {
             guard !Task.isCancelled, let date = Calendar.autoupdatingCurrent.date(byAdding: .day, value: direction, to: day) else { return }
             pages[date] = await store.manager.dayPage(on: date, in: neighbors.tasks)
             calendars[date] = await store.manager.dayCalendar(on: date, from: calendar.source)
         }
         guard !Task.isCancelled, store.displayedDay == day else { return }
-        if let target = paging.preview?.day, let warm = paging.pages[target], pages[target] == nil { pages[target] = warm }
+        for visible in [day, paging.preview?.day, paging.trailingPreview?.day].compactMap({ $0 }) where pages[visible] == nil {
+            pages[visible] = paging.pages[visible]
+            calendars[visible] = paging.calendars[visible]
+        }
         paging.pages = pages
         paging.calendars = calendars
     }

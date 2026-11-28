@@ -9,6 +9,12 @@ final class TaskDayPaging {
         let side: CGFloat
     }
 
+    struct Jump: Equatable {
+        let from: Date
+        let to: Date
+        let reduceMotion: Bool
+    }
+
     struct Snap {
         let start: CFTimeInterval
         let from: CGFloat
@@ -21,6 +27,7 @@ final class TaskDayPaging {
         }
     }
 
+    private(set) var pendingJump: Jump?
     private(set) var preview: Preview?
     private(set) var trailingPreview: Preview?
     private(set) var snap: Snap?
@@ -30,7 +37,9 @@ final class TaskDayPaging {
     private let animateSnap: Animate
     @ObservationIgnored private var sourceDay: Date?
 
-    var expanded = false
+    var expanded = false {
+        didSet { if expanded { pendingJump = nil } }
+    }
     static let pillHeight: CGFloat = 44
     static let verticalPadding: CGFloat = 8
     static var collapsedNavigatorHeight: CGFloat { pillHeight + 2 * verticalPadding }
@@ -56,6 +65,7 @@ final class TaskDayPaging {
     }
 
     func drag(distance: CGFloat, width: CGFloat, store: TaskStore) {
+        pendingJump = nil
         if dragOrigin == nil {
             interrupt(in: store)
             dragOrigin = offset
@@ -76,16 +86,40 @@ final class TaskDayPaging {
         let travel = abs(distance) > threshold ? distance : distance + velocity * 0.15
         if !cancelled, abs(distance) > 20, abs(travel) > threshold,
            let day = Calendar.autoupdatingCurrent.date(byAdding: .day, value: travel < 0 ? 1 : -1, to: store.displayedDay) {
-            navigate(to: day, store: store, reduceMotion: reduceMotion)
+            interrupt(in: store)
+            slide(to: day, store: store, reduceMotion: reduceMotion)
         } else {
             animate(to: 0, store: store, reduceMotion: reduceMotion)
         }
     }
 
     func navigate(to day: Date, store: TaskStore, reduceMotion: Bool) {
-        interrupt(in: store)
         let target = Calendar.autoupdatingCurrent.startOfDay(for: day)
+        interrupt(in: store)
+        pendingJump = nil
         guard target != store.displayedDay else { reset(); return }
+        if pages[target] != nil && calendars[target] != nil {
+            slide(to: target, store: store, reduceMotion: reduceMotion)
+        } else {
+            reset()
+            pendingJump = Jump(from: store.displayedDay, to: target, reduceMotion: reduceMotion)
+        }
+    }
+
+    func prepare(_ jump: Jump, store: TaskStore, source: any CalendarEventSource) async {
+        let calendar = await store.manager.dayCalendar(on: jump.to, from: source)
+        let tasks = await store.manager.dayPage(on: jump.to, in: store.allTasks)
+        guard !Task.isCancelled, pendingJump == jump else { return }
+        pendingJump = nil
+        guard store.isDayPage, store.displayedDay == jump.from, !store.isSelectingTasks,
+              !store.isSelectionPressActive, store.taskDrag == nil, store.rowEditing == nil,
+              !store.isSaving, store.presentedTaskPanels.isEmpty else { return }
+        calendars[jump.to] = calendar
+        pages[jump.to] = tasks
+        slide(to: jump.to, store: store, reduceMotion: jump.reduceMotion)
+    }
+
+    private func slide(to target: Date, store: TaskStore, reduceMotion: Bool) {
         let side: CGFloat = target > store.displayedDay ? 1 : -1
         if let preview, preview.day != target, offset * preview.side < 0 {
             if preview.side == side { offset = 0 }
@@ -140,6 +174,7 @@ final class TaskDayPaging {
     }
 
     func reset() {
+        pendingJump = nil
         sourceDay = nil
         dragOrigin = nil
         snap = nil
