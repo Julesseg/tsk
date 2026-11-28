@@ -326,7 +326,7 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.visibleTasks.isEmpty)
 }
 
-@MainActor @Test func plannerRetargetsUnfinishedSnapsAndBoundsDistantJumpsToOnePage() throws {
+@MainActor @Test func plannerRetargetsUnfinishedSnapsAndBoundsDistantJumpsToOnePage() async throws {
     let store = TaskStore(manager: TaskManager(replica: CaptureReplica()), directory: FileManager.default.temporaryDirectory)
     var completions: [() -> Void] = []
     let paging = TaskDayPaging { move, finish in
@@ -346,6 +346,7 @@ private actor CaptureReplica: TaskReplica {
     }
     for distance in [-10, 14] {
         paging.navigate(to: try day(distance), store: store, reduceMotion: false)
+        if let jump = paging.pendingJump { await paging.prepare(jump, store: store, source: PlannerCalendarSource()) }
         let snap = try #require(paging.snap)
         #expect(paging.preview?.day == (try day(distance)))
         #expect(snap.to == (distance < 0 ? 1 : -1))
@@ -361,4 +362,42 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.displayedDay == (try day(13)))
     #expect(paging.preview == nil)
     #expect(paging.offset == 0)
+}
+
+@MainActor @Test func returningToUncachedTodayWaitsForCalendarBeforeShowingTasks() async throws {
+    let store = TaskStore(manager: TaskManager(replica: CaptureReplica()), directory: FileManager.default.temporaryDirectory)
+    let today = Calendar.current.startOfDay(for: store.currentDate)
+    let distant = try #require(Calendar.current.date(byAdding: .day, value: 7, to: today))
+    let task = try await store.manager.create(TaskDraft(description: "Today's task", attributes: ["scheduled": String(Int(today.timeIntervalSince1970))]))
+    await store.reload()
+    store.browseDay(distant, cachedTasks: [])
+    var complete: (() -> Void)?
+    let paging = TaskDayPaging { move, finish in move(); complete = finish }
+    paging.pages[today] = [task]
+    paging.navigate(to: today, store: store, reduceMotion: false)
+    #expect(paging.preview == nil)
+    #expect(complete == nil)
+    #expect(store.displayedDay == distant)
+    let jump = try #require(paging.pendingJump)
+    await paging.prepare(jump, store: store, source: PlannerCalendarSource())
+    #expect(paging.preview?.day == today)
+    #expect(paging.calendars[today]?.events.map(\.event.eventID) == ["meeting"])
+    #expect(paging.pages[today]?.map(\.id) == [task.id])
+    let finish = try #require(complete)
+    finish()
+    #expect(store.displayedDay == today)
+    #expect(store.visibleTasks.map(\.id) == [task.id])
+    #expect(paging.calendars[today]?.events.count == 1)
+}
+
+private struct PlannerCalendarSource: CalendarEventSource {
+    func authorization() async -> CalendarReadAuthorization { .fullAccess }
+    func requestReadAccess() async throws {}
+    func calendars() async throws -> [CalendarSnapshot] {
+        [CalendarSnapshot(calendarID: "work", title: "Work", sourceTitle: "Local")]
+    }
+    func events(in window: DateInterval) async throws -> [CalendarEventSnapshot] {
+        [CalendarEventSnapshot(calendarID: "work", eventID: "meeting", title: "Meeting", calendarTitle: "Work",
+                               start: window.start, end: window.end, isAllDay: true)]
+    }
 }
