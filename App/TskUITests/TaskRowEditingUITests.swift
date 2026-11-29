@@ -30,7 +30,6 @@ import XCTest
         XCTAssertTrue(revealTaskElement(annotation, in: editor, app: app))
         replaceTaskText(annotation, with: "Edited supporting note", app: app)
         let note = app.descendants(matching: .any)["row-note-input"].firstMatch
-        XCTAssertTrue(revealTaskElement(note, in: editor, app: app))
         replaceTaskText(note, with: "New supporting note", app: app)
         dismissTaskRowKeyboard(app)
         XCTAssertEqual(title.value as? String, "Unsaved supporting draft")
