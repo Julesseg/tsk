@@ -296,6 +296,9 @@ fields and read-only filter compatibility remain preserved.
 
 Capture, bulk-date failure, row editing/supporting information/organization,
 series metadata, Scheduled edits and annotation persistence use direct Native readback.
+The Complete URL journey checks the saved task in the Done list after a cold launch.
+After an undeliverable callback, it reads the same UUID from Native storage to verify
+the completed status and edited title.
 The UI still performs the real edit, validation and save/Apply actions. The runner
 opens that UUID-named fixture replica with TaskChampion's
 read-only, existing-storage mode and returns actual records to the XCTest assertions.

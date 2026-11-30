@@ -386,7 +386,7 @@ import XCTest
         XCTAssertTrue(app.alerts.staticTexts["This task is no longer available."].exists)
     }
 
-    func testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts() throws {
+    func testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
@@ -453,11 +453,10 @@ import XCTest
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
         app.alerts.buttons["OK"].tap()
-        app.terminate()
-        app.launch()
-        selectDoneTasks(app)
-        XCTAssertTrue(app.buttons["task-" + id].waitForExistence(timeout: 15))
-        XCTAssertTrue(taskRow(named: "Saved before repeated completion", app: app).exists)
+        let saved = try await storedTasks(app, checkpoint: "repeated-completion")
+        let task = try XCTUnwrap(saved[id])
+        XCTAssertEqual(task["status"], "completed")
+        XCTAssertEqual(task["description"], "Saved before repeated completion")
     }
 
     func testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors() throws {
