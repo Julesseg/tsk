@@ -41,7 +41,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repo', default='Julesseg/tsk')
     parser.add_argument('--ref', required=True)
-    parser.add_argument('--suite', required=True, choices=['smoke', 'full', 'diagnostic', 'text', 'regression', 'menu'])
+    parser.add_argument('--suite', default='full', choices=['full'])
     parser.add_argument('--reason', required=True)
     parser.add_argument('--identity', type=Path)
     parser.add_argument('--force', action='store_true')
@@ -68,9 +68,7 @@ def main():
     if api(f'repos/{args.repo}/commits/{args.ref}')['sha'] != sha:
         parser.error('Branch moved during admission; resolve the new source before dispatching')
     command = ['gh', 'workflow', 'run', 'ci.yml', '--repo', args.repo, '--ref', args.ref,
-               '-f', 'ui_suite=' + ('smoke' if args.suite == 'diagnostic' else args.suite), '-f', 'reason=' + args.reason,
-               '-f', 'expected_sha=' + sha,
-               '-f', 'diagnostic_only=' + ('true' if args.suite == 'diagnostic' else 'false')]
+               '-f', 'reason=' + args.reason, '-f', 'expected_sha=' + sha]
     subprocess.run(command, check=True)
     print(f'Requested {args.suite} at {sha}; verify the resulting run SHA before accepting it.')
 

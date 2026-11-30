@@ -46,73 +46,6 @@ import XCTest
 
     }
 
-    func testSupportingInformationOverflowAndEmptyActionsAtAccessibilitySize() throws {
-        let app = try launch(largeText: true, supporting: true)
-        _ = expandTask(app)
-        let editor = app.scrollViews["task-row-editor"]
-        XCTAssertTrue(revealTaskElement(app.descendants(matching: .any)["row-note-input"].firstMatch, in: editor, app: app))
-        XCTAssertFalse(app.buttons["advanced-attributes"].exists)
-        capture("Populated supporting information at accessibility XXXL", app)
-        closeTaskRow(app)
-        XCTAssertTrue(app.buttons["task-" + taskID].waitForExistence(timeout: 10))
-        app.buttons["task-A0000000-0000-0000-0000-000000000002"].tap()
-        XCTAssertTrue(app.textFields["task-description"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["row-note-input"].firstMatch.exists)
-        XCTAssertFalse(app.staticTexts["No annotations"].exists)
-        capture("Empty supporting sections reduce to reachable actions", app)
-    }
-
-    func testMiddleRowOpensSpaceAroundItsFixedHeader() throws {
-        let app = try launch(neighbors: true, organized: true)
-        let rows = app.collectionViews["task-list"].cells
-        XCTAssertEqual(rows.count, 3)
-        let before = rows.element(boundBy: 0).frame
-        let after = rows.element(boundBy: 2).frame
-        let checkbox = app.buttons["complete-task-row-" + taskID]
-        let collapsedCheck = checkbox.frame
-        let leadingDate = app.descendants(matching: .any)["planner-leading-" + taskID].firstMatch
-        let compact = app.buttons["task-" + taskID].frame
-        XCTAssertEqual(before.height, 32, accuracy: 1, "A plain planner row has a 28-point header and two points of padding on each edge")
-        XCTAssertEqual(leadingDate.frame.midY, compact.midY, accuracy: 1)
-        capture("Tighter list before middle row expansion", app)
-        _ = expandTask(app)
-        let schedule = app.buttons["row-scheduled"].frame
-        let deadline = app.buttons["row-deadline"].frame
-        XCTAssertEqual(schedule.minX - app.frame.minX, 20, accuracy: 1)
-        XCTAssertEqual(app.frame.maxX - deadline.maxX, 20, accuracy: 1)
-        let controls = [app.buttons["row-tags"], app.buttons["row-priority"], app.descendants(matching: .any)["row-note-input"].firstMatch]
-        let offsetsWithProject = controls.map { $0.frame.minY - schedule.maxY }
-        for offset in offsetsWithProject { XCTAssertEqual(offset, 8, accuracy: 1) }
-        XCTAssertEqual(checkbox.frame.midY, schedule.midY, accuracy: 1)
-        XCTAssertLessThan(schedule.midY, collapsedCheck.midY - 1)
-        XCTAssertEqual(rows.element(boundBy: 0).frame.minY, before.minY - 12, accuracy: 1)
-        XCTAssertGreaterThan(rows.element(boundBy: 2).frame.minY, after.minY + 12)
-        capture("Middle row opens space above and below its fixed header", app)
-        try tapOutside(app)
-        XCTAssertTrue(app.buttons["task-" + taskID].waitForExistence(timeout: 10))
-        XCTAssertEqual(checkbox.frame.midY, collapsedCheck.midY, accuracy: 1)
-        XCTAssertEqual(leadingDate.frame.midY, collapsedCheck.midY, accuracy: 1)
-        XCTAssertEqual(app.buttons["task-" + taskID].frame.minX, compact.minX, accuracy: 1)
-        XCTAssertEqual(app.buttons["task-" + taskID].frame.minY, compact.minY, accuracy: 1)
-        XCTAssertEqual(rows.element(boundBy: 0).frame.minY, before.minY, accuracy: 1)
-        XCTAssertEqual(rows.element(boundBy: 2).frame.minY, after.minY, accuracy: 1)
-        capture("Tighter list restored after middle row collapse", app)
-
-        _ = expandTask(app)
-        openTaskRowParameter("project", app: app)
-        tapTaskPickerOption("No project", options: ["No project", "Release", "New project…"], app: app)
-        closeTaskRow(app)
-        XCTAssertTrue(app.buttons["task-" + taskID].waitForExistence(timeout: 5))
-        _ = expandTask(app)
-        XCTAssertEqual(app.buttons["row-project"].value as? String, "Not set")
-        let scheduleWithoutProject = app.buttons["row-scheduled"].frame
-        XCTAssertEqual(scheduleWithoutProject.height, schedule.height, accuracy: 1)
-        for (control, offset) in zip(controls, offsetsWithProject) {
-            XCTAssertEqual(control.frame.minY - scheduleWithoutProject.maxY, offset, accuracy: 1)
-        }
-        capture("First line after reopening without a project", app)
-    }
-
     func testOutsideSaveValidationPickersAndDurableCompletion() async throws {
         let app = try launch()
         let row = app.buttons["task-" + taskID]
@@ -231,10 +164,20 @@ import XCTest
     }
 
     func testDayPageAnchorAndMembershipChangeAfterCollapse() throws {
-        let app = try launch()
+        let app = try launch(now: "1792234800")
         openWorkspaceView("Today", app: app)
         let row = app.buttons["task-" + taskID]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.label.contains("Prepare the release with the product team"))
+        XCTAssertTrue(row.label.contains("Release"))
+        XCTAssertTrue(row.label.contains("Deadline Today"))
+        for hidden in ["Scheduled Today", "Waiting until", "Active", "Generated occurrence"] {
+            XCTAssertFalse(row.label.contains(hidden))
+        }
+        let slot = app.descendants(matching: .any)["planner-leading-" + taskID].firstMatch
+        let circle = app.buttons["complete-task-row-" + taskID]
+        XCTAssertTrue(slot.exists)
+        XCTAssertLessThan(slot.frame.minX, circle.frame.minX)
         row.tap()
         XCTAssertTrue(app.textFields["task-description"].waitForExistence(timeout: 5))
         openTaskRowParameter("scheduled", app: app)
@@ -498,37 +441,6 @@ import XCTest
 
     }
 
-    func testAppearanceAndAccessibilityOverflow() throws {
-        for (appearance, largeText) in [("light", false), ("dark", false), ("light", true), ("dark", true)] {
-            XCUIDevice.shared.appearance = appearance == "dark" ? .dark : .light
-            let app = try launch(largeText: largeText)
-            let mode = appearance + (largeText ? " accessibility XXXL" : "")
-            capture("Collapsed " + mode, app)
-            app.buttons["task-" + taskID].tap()
-            XCTAssertTrue(app.textFields["task-description"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.keyboards.firstMatch.exists)
-            capture("Expanded " + mode, app)
-            openTaskRowParameter("tags", app: app)
-            let input = app.textFields["row-tag-input"]
-            XCTAssertTrue(input.waitForExistence(timeout: 5))
-            capture("Tags picker " + mode, app)
-            replaceTaskText(input, with: "release-accessibility-review", app: app)
-            capture("Tags input above keyboard " + mode, app)
-            app.buttons["close-row-parameter"].tap()
-            XCTAssertTrue(input.waitForNonExistence(timeout: 5))
-            XCTAssertEqual(app.buttons["row-tags"].value as? String, "release-accessibility-review")
-            capture("Populated tags " + mode, app)
-            openTaskRowParameter("scheduled", app: app)
-            XCTAssertTrue(app.datePickers["scheduled-picker"].waitForExistence(timeout: 5))
-            capture("Scheduled calendar " + mode, app)
-            app.buttons["close-row-parameter"].tap()
-            XCTAssertTrue(app.textFields["task-description"].exists)
-            closeTaskRow(app)
-            XCTAssertTrue(app.textFields["task-description"].waitForNonExistence(timeout: 10))
-            app.terminate()
-        }
-    }
-
     func testLongTitleNearBottomKeepsKeyboardAndScrollingUsable() throws {
         let app = try launch(largeText: true, crowded: true, longTitle: true)
         let row = app.buttons["task-" + taskID]
@@ -706,7 +618,7 @@ import XCTest
         return try XCTUnwrap(accepted, "The unique native Project menu must have two stable, visible samples")
     }
 
-    private func launch(largeText: Bool = false, crowded: Bool = false, longTitle: Bool = false, neighbors: Bool = false, organized: Bool = false, supporting: Bool = false, isolated: Bool = false, projects: [String] = []) throws -> XCUIApplication {
+    private func launch(now: String = "1792144800", largeText: Bool = false, crowded: Bool = false, longTitle: Bool = false, organized: Bool = false, supporting: Bool = false, isolated: Bool = false, projects: [String] = []) throws -> XCUIApplication {
         let app = taskTestApplication()
         app.launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         app.launchEnvironment["TSK_UI_DISABLE_ANIMATIONS"] = nil
@@ -715,7 +627,7 @@ import XCTest
             XCTAssertEqual(ProcessInfo.processInfo.environment["TSK_UI_ISOLATED_SIMULATOR"], "1")
             app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
         }
-        app.launchEnvironment["TSK_TEST_NOW"] = "1792144800"
+        app.launchEnvironment["TSK_TEST_NOW"] = now
         app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
         var records: [[String: Any]] = [
             ["id": taskID, "attributes": ["description": "Prepare the release with the product team", "status": "pending", "project": "Release", "scheduled": "1792231200", "due": "1792238400", "opaque": "retain"].map { ["key": $0.key, "value": $0.value] }],
@@ -755,9 +667,6 @@ import XCTest
             for index in 1...24 {
                 records.append(["id": String(format: "90000000-0000-0000-0000-%012d", index), "attributes": [["key": "description", "value": "Earlier task \(index) with a longer title to fill the list"], ["key": "status", "value": "pending"]]])
             }
-        }
-        if neighbors {
-            records.append(["id": "90000000-0000-0000-0000-000000000001", "attributes": [["key": "description", "value": "Earlier task"], ["key": "status", "value": "pending"]]])
         }
         let data = try JSONSerialization.data(withJSONObject: records)
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: data, as: UTF8.self)

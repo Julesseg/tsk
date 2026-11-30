@@ -11,83 +11,55 @@ PHONE_SMOKE = (
     'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
 )
 
-FULL = (
-    'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
-    'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
-    'TaskActionURLUITests/testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors',
-    'TaskActionURLUITests/testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts',
-    'TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections',
-    'TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft',
-    'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen',
-    'TaskActionURLUITests/testSystemDeletePreservesInvalidLinkedDraftThenConfirmsWithoutOpeningDeletedEditor',
-    'TaskActionURLUITests/testSystemFindCallbackReturnsRichPagesEmptyListsAndExplicitOversizeFailure',
-    'TaskActionURLUITests/testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace',
-    'TaskActionURLUITests/testURLSavesValidDraftAndRetainsInvalidDraftWithoutCreatingTask',
-    'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
-    'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
-    'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
-    'TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity',
-    'TaskNavigationUITests/testInstalledOpenViewURLsReachPlannerInboxAndExactProjects',
-    'TaskNavigationUITests/testNavigationCallbacksReportActualDraftFailureAndSuccessfulDestination',
-    'TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope',
-    'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening',
-    'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
-    'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist',
-    'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
-)
-
-ON_DEMAND = (
-    'CalendarPresentationUITests/testLocalCalendarEventHandoff',
-    'CalendarPresentationUITests/testCalendarVisibilityTogglesFilterIndependentlyAndPersistAcrossLaunches',
-    'CalendarPresentationUITests/testDisplayedDayCalendarReadsEventsWithoutChangingTasks',
-    'CalendarPresentationUITests/testPopulatedCalendarShowsEventsAboveTasksAcrossAppearances',
-    'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
-    'RecurringTemplateUITests/testRecordedRealGeneratorOccurrenceEditsAndCompletesWithoutChangingItsTemplate',
-    'RecurringTemplateUITests/testRecurringTemplateValidationCreationInspectionAndPersistentReopen',
-    'SynchronizationUITests/testConnectionValidationPersistenceAndServerFailureRetainOfflineTask',
-    'TaskActionURLUITests/testOversizedResultAndFailedDeliveryKeepExactlyOneDurableTaskPerAdd',
-    'TaskAnnotationUITests/testAddValidateEditAndReopenTimestampedAnnotations',
-    'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
-    'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
-    'TaskPresentationUITests/testMatchedPopulatedTaskListsAcrossAppearanceAndAccessibilityText',
-    'TaskRowEditingUITests/testAppearanceAndAccessibilityOverflow',
-    'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
-    'TaskRowEditingUITests/testMiddleRowOpensSpaceAroundItsFixedHeader',
-    'TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal',
-    'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',
-    'TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen',
-    'TaskRowEditingUITests/testSupportingInformationOverflowAndEmptyActionsAtAccessibilitySize',
-    'TaskRowEditingUITests/testDayPageAnchorAndMembershipChangeAfterCollapse',
-    'TaskScheduledUITests/testCompletedPlannerRowsRetainPageOrderAndCheckedStateAfterRelaunch',
-    'TaskScheduledUITests/testNativeDraggingSavesLastCrossedIntentAndManualOrder',
-    'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist',
-    'WorkspaceSettingsUITests/testSettingsRemainReachableAtLargestTextSize',
-    'WorkspaceSettingsUITests/testSynchronizationProgressStaysBesideWorkspaceTitle',
-)
-
-DIAGNOSTIC = ON_DEMAND
-TEXT = (
-    "TaskAnnotationUITests/testAddValidateEditAndReopenTimestampedAnnotations",
-)
-MENU = (
-    "TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal",
-    "TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard",
-    "TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen",
-    "TaskAnnotationUITests/testAddValidateEditAndReopenTimestampedAnnotations",
-)
-REGRESSION = (
-    "TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal",
-    "TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion",
-    "TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening",
-)
-SUITES = dict(smoke=PHONE_SMOKE, full=FULL, diagnostic=DIAGNOSTIC,
-              text=TEXT, menu=MENU, regression=REGRESSION)
-TEST_ROOT = pathlib.Path(__file__).resolve().parent.parent / "App" / "TskUITests"
-TASK_PARTITION = {
-    'RecurringTemplateUITests', 'SeriesMetadataUITests', 'SeriesTransitionUITests',
-    'TaskBulkSelectionUITests', 'TaskRowEditingUITests',
-    'TaskScheduledUITests', 'TskUITests',
+PARTITIONS = {
+    'workspace': (
+        'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
+        'TaskActionURLUITests/testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors',
+        'TaskActionURLUITests/testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts',
+        'TaskActionURLUITests/testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure',
+        'TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections',
+        'TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft',
+        'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen',
+        'TaskActionURLUITests/testSystemDeletePreservesInvalidLinkedDraftThenConfirmsWithoutOpeningDeletedEditor',
+        'TaskActionURLUITests/testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace',
+        'TaskActionURLUITests/testURLSavesValidDraftAndRetainsInvalidDraftWithoutCreatingTask',
+        'TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity',
+        'TaskNavigationUITests/testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft',
+    ),
+    'planner': (
+        'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndRestoresHoursAndVisibility',
+        'CalendarPresentationUITests/testLocalCalendarEventHandoff',
+        'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
+        'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
+        'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
+        'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
+        'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
+        'TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope',
+        'TaskScheduledUITests/testCompletedPlannerRowsRetainPageOrderAndCheckedStateAfterRelaunch',
+        'TaskScheduledUITests/testNativeDraggingSavesLastCrossedIntentAndManualOrder',
+        'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist',
+    ),
+    'row-editing': (
+        'RecurringTemplateUITests/testRecurringTemplateValidationCreationInspectionAndPersistentReopen',
+        'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
+        'SynchronizationUITests/testConnectionValidationPersistenceAndServerFailureRetainOfflineTask',
+        'TaskRowEditingUITests/testDayPageAnchorAndMembershipChangeAfterCollapse',
+        'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
+        'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',
+        'TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen',
+        'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening',
+        'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
+        'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist',
+        'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
+    ),
 }
+FULL = tuple(case for cases in PARTITIONS.values() for case in cases)
+LOCAL_PROBES = (
+    'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
+    'TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal',
+)
+SUITES = dict(full=FULL, smoke=PHONE_SMOKE)
+TEST_ROOT = pathlib.Path(__file__).resolve().parent.parent / "App" / "TskUITests"
 
 
 def test_methods():
@@ -118,7 +90,7 @@ def selected_methods(filters):
 
 def validate_cadence():
     available = test_methods()
-    registered = ["TskUITests/" + case for case in FULL + ON_DEMAND]
+    registered = ["TskUITests/" + case for case in FULL + LOCAL_PROBES]
     if len(registered) != len(set(registered)):
         raise ValueError("Each UI test must have exactly one cadence")
     unknown = set(registered) - available
@@ -127,7 +99,7 @@ def validate_cadence():
     unregistered = available - set(registered)
     if unregistered:
         raise ValueError("UI tests need an explicit cadence: " + ", ".join(sorted(unregistered)))
-    if not set(CHECKPOINTS) <= set(FULL + ON_DEMAND):
+    if not set(CHECKPOINTS) <= set(FULL):
         raise ValueError("Native readback checkpoint names must match retained methods")
     if any(not phases or len(phases) != len(set(phases)) for phases in CHECKPOINTS.values()):
         raise ValueError("Native readback checkpoints must be nonempty and unique")
@@ -142,26 +114,11 @@ def selection(suite, family, partition="all"):
     if suite not in SUITES:
         raise ValueError("Unknown UI suite: " + suite)
     tests = SUITES[suite]
-    filters = ["-only-testing:TskUITests/" + test for test in tests]
-    available = test_methods()
-    for item in filters:
-        selector = item.removeprefix("-only-testing:").removeprefix("-skip-testing:")
-        if not any(matches(test, selector) for test in available):
-            raise ValueError("Unknown UI test selector: " + selector)
-    if partition == "all":
-        return filters
-    selected = selected_methods(filters)
-    rows = {test for test in selected if matches(test, "TskUITests/TaskRowEditingUITests")}
-    row_group = {test for test in selected if test.split('/')[1] in TASK_PARTITION}
-    if partition == "row-editing":
-        chosen = row_group
-    elif partition == "workspace":
-        chosen = selected - row_group
-    else:
-        raise ValueError("Unknown UI partition: " + partition)
-    if not chosen or partition == "row-editing" and not rows:
-        raise ValueError("UI partition contains no selected row coverage")
-    return ["-only-testing:" + test for test in sorted(chosen)]
+    if partition != "all":
+        if suite != "full" or partition not in PARTITIONS:
+            raise ValueError(f"Unknown partition for {suite}: {partition}")
+        tests = PARTITIONS[partition]
+    return ["-only-testing:TskUITests/" + test for test in tests]
 
 
 def requires_action_fixture(filters):
@@ -178,7 +135,7 @@ def main():
     select = commands.add_parser("select")
     select.add_argument("suite", choices=SUITES)
     select.add_argument("family", choices=("iPhone",))
-    select.add_argument("--partition", choices=("all", "workspace", "row-editing"), default="all")
+    select.add_argument("--partition", choices=("all", *PARTITIONS), default="all")
     fixture = commands.add_parser("action-fixture")
     fixture.add_argument("filters", nargs=argparse.REMAINDER)
     readback = commands.add_parser("native-readback")

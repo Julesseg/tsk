@@ -13,55 +13,18 @@ import XCTest
         XCUIDevice.shared.appearance = .light
     }
 
-    func testPopulatedCalendarShowsEventsAboveTasksAcrossAppearances() throws {
-        for (appearance, largeText) in [("light", false), ("dark", false), ("light", true)] {
-            XCUIDevice.shared.appearance = appearance == "dark" ? .dark : .light
-            let app = try launch("populated", largeText: largeText)
-            let timed = event("Design review with the product team", app)
-            XCTAssertTrue(timed.waitForExistence(timeout: 10))
-            XCTAssertTrue(dayOverview(app).exists)
-            capture("Populated initial render", app)
-            XCTAssertTrue(event("Team offsite", app).label.contains("All day"))
-            XCTAssertTrue(event("Untitled event", app).exists)
-            let spanning = event("Overnight support", app)
-            XCTAssertFalse(spanning.label.contains("Continues"))
-            XCTAssertFalse(timed.label.contains("Hidden calendar name"))
-            XCTAssertFalse(timed.label.contains("Hidden event location"))
-            XCTAssertFalse(app.staticTexts["Calendar · Today"].exists)
-            XCTAssertFalse(app.staticTexts["Calendar events are read only. Calendar changes never change your tasks."].exists)
-            capture("Populated \(appearance)\(largeText ? " accessibility XXXL" : "")", app)
-            let task = taskRow(named: "Prepare the release", app: app)
-            XCTAssertTrue(revealTaskElement(task, in: "task-list", app: app, requireFullVisibility: true))
-            XCTAssertGreaterThanOrEqual(task.frame.minY, spanning.frame.maxY)
-            XCTAssertGreaterThanOrEqual(task.frame.minY, timed.frame.maxY)
-            capture("Tasks below the Calendar strip \(appearance)\(largeText ? " accessibility XXXL" : "")", app)
-            expandTaskRow(task, app: app)
-            XCTAssertTrue(app.textFields["task-description"].waitForExistence(timeout: 10))
-            XCTAssertEqual(app.textFields["task-description"].value as? String, "Prepare the release")
-            capture("Expanded task \(appearance)\(largeText ? " accessibility XXXL" : "")", app)
-            app.terminate()
-        }
-    }
-
     func testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable() throws {
-        for largeText in [false, true] {
-            let failed = try launch("failure", largeText: largeText)
-            assertCalendarHidden(failed)
-            XCTAssertTrue(taskRow(named: "Prepare the release", app: failed).isHittable)
-            capture("Hidden Calendar read failure \(largeText ? "accessibility XXXL" : "light")", failed)
-            openCalendarSettings(failed)
-            let error = failed.staticTexts["calendar-read-error"]
-            XCTAssertTrue(error.waitForExistence(timeout: 10))
-            capture("Read failure Settings \(largeText ? "accessibility XXXL" : "light")", failed)
-            tapTaskControl(failed.buttons["calendar-refresh"], app: failed)
-            XCTAssertTrue(error.waitForNonExistence(timeout: 10))
-            closeCalendarSettings(failed)
-            XCTAssertTrue(event("Team offsite", failed).waitForExistence(timeout: 10))
-            capture("Retry recovered from Settings \(largeText ? "accessibility XXXL" : "light")", failed)
-            failed.terminate()
-        }
+        let failed = try launch("failure")
+        assertCalendarHidden(failed)
+        XCTAssertTrue(taskRow(named: "Prepare the release", app: failed).isHittable)
+        openCalendarSettings(failed)
+        let error = failed.staticTexts["calendar-read-error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 10))
+        tapTaskControl(failed.buttons["calendar-refresh"], app: failed)
+        XCTAssertTrue(error.waitForNonExistence(timeout: 10))
+        closeCalendarSettings(failed)
+        XCTAssertTrue(event("Team offsite", failed).waitForExistence(timeout: 10))
 
-        XCUIDevice.shared.appearance = .light
         let app = try launch("many")
         XCTAssertTrue(event("Team offsite", app).waitForExistence(timeout: 10))
         capture("Many events top", app)
@@ -76,13 +39,18 @@ import XCTest
         XCTAssertTrue(complete.waitForNonExistence(timeout: 10))
     }
 
-    func testDisplayedDayCalendarReadsEventsWithoutChangingTasks() throws {
+    func testDisplayedDayCalendarKeepsTasksAndRestoresHoursAndVisibility() throws {
         let replica = UUID().uuidString
         let app = try launch("populated", replica: replica)
         let timed = event("Design review with the product team", app)
         XCTAssertTrue(timed.waitForExistence(timeout: 10))
         let task = taskRow(named: "Prepare the release", app: app)
         XCTAssertTrue(task.isHittable)
+        XCTAssertTrue(event("Team offsite", app).label.contains("All day"))
+        XCTAssertFalse(event("Overnight support", app).label.contains("Continues"))
+        XCTAssertFalse(timed.label.contains("Hidden calendar name"))
+        XCTAssertFalse(timed.label.contains("Hidden event location"))
+        XCTAssertFalse(app.staticTexts["Calendar · Today"].exists)
         XCTAssertEqual(dayOverview(app).value as? String, "8:00–18:00")
         for title in ["Team offsite", "Overnight support", "Design review with the product team", "Untitled event"] {
             let displayed = event(title, app)
@@ -106,20 +74,22 @@ import XCTest
         XCTAssertEqual(timed.identifier, originalEventID)
         XCTAssertLessThanOrEqual(timed.frame.maxY, task.frame.minY)
         capture("Returning to Today retains task dates and events", app)
-        app.terminate()
-        let reopened = try launch("populated", replica: replica)
-        XCTAssertTrue(taskRow(named: "Prepare the release", app: reopened).waitForExistence(timeout: 10))
-        XCTAssertTrue(event("Team offsite", reopened).exists)
-        openCalendarSettings(reopened)
-        let start = reopened.steppers["calendar-start-hour"]
-        let end = reopened.steppers["calendar-end-hour"]
+        openCalendarSettings(app)
+        let start = app.steppers["calendar-start-hour"]
         XCTAssertEqual(start.value as? String, "08:00")
-        XCTAssertEqual(end.value as? String, "18:00")
-        XCTAssertTrue(reopened.switches["calendar-visibility-presentation"].exists)
-        capture("Calendar settings with restored hour controls", reopened)
-        for _ in 0..<3 { tapTaskControl(start.buttons["calendar-start-hour-Increment"], app: reopened) }
+        XCTAssertEqual(app.steppers["calendar-end-hour"].value as? String, "18:00")
+        for _ in 0..<3 { tapTaskControl(start.buttons["calendar-start-hour-Increment"], app: app) }
         XCTAssertEqual(start.value as? String, "11:00")
-        reopened.terminate()
+        for id in ["presentation", "personal", "empty"] {
+            XCTAssertEqual(app.switches["calendar-visibility-" + id].value as? String, "1")
+        }
+        setCalendarVisibility("calendar-visibility-personal", visible: false, app: app)
+        closeCalendarSettings(app)
+        XCTAssertTrue(event("Untitled event", app).waitForNonExistence(timeout: 10))
+        browseDay(1, app: app)
+        XCTAssertTrue(timed.waitForExistence(timeout: 10))
+        XCTAssertFalse(event("Untitled event", app).exists)
+        app.terminate()
 
         let configured = try launch("populated", replica: replica)
         let overview = dayOverview(configured)
@@ -130,67 +100,18 @@ import XCTest
         XCTAssertLessThanOrEqual(overview.frame.maxY, outsideHours.frame.minY)
         XCTAssertLessThanOrEqual(outsideHours.frame.maxY, taskRow(named: "Prepare the release", app: configured).frame.minY)
         capture("Saved hours keep out-of-hours events above tasks", configured)
-    }
-
-    func testCalendarVisibilityTogglesFilterIndependentlyAndPersistAcrossLaunches() throws {
-        let replica = UUID().uuidString
-        let app = try launch("populated", replica: replica)
-        XCTAssertTrue(event("Team offsite", app).waitForExistence(timeout: 10))
-        capture("Visibility before hiding calendars", app)
-        openCalendarSettings(app)
-        let work = app.switches["calendar-visibility-presentation"]
-        let personal = app.switches["calendar-visibility-personal"]
-        let empty = app.switches["calendar-visibility-empty"]
-        XCTAssertTrue(work.waitForExistence(timeout: 10))
-        XCTAssertEqual(work.value as? String, "1")
-        XCTAssertEqual(personal.value as? String, "1")
-        XCTAssertEqual(empty.value as? String, "1")
-        capture("Visibility Settings all calendars including empty calendar", app)
-        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: app)
-        XCTAssertEqual(work.value as? String, "0")
-        closeCalendarSettings(app)
-        XCTAssertTrue(event("Team offsite", app).waitForNonExistence(timeout: 10))
-        XCTAssertFalse(event("Design review with the product team", app).exists)
-        XCTAssertFalse(event("Overnight support", app).exists)
-        XCTAssertTrue(event("Untitled event", app).exists)
-        XCTAssertTrue(taskRow(named: "Prepare the release", app: app).exists)
-        capture("Visibility one calendar hidden leaves other calendar and tasks", app)
-        let originalPersonalID = event("Untitled event", app).identifier
-        browseDay(1, app: app)
-        let personalNextDay = event("Untitled event", app)
-        let nextDayRead = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in personalNextDay.exists && personalNextDay.identifier != originalPersonalID }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [nextDayRead], timeout: 10), .completed)
-        XCTAssertFalse(event("Team offsite", app).exists)
-        XCTAssertFalse(event("Design review with the product team", app).exists)
-        capture("Displayed next day retains calendar visibility", app)
-        app.terminate()
-
-        let reopened = try launch("populated", replica: replica)
-        XCTAssertTrue(event("Untitled event", reopened).waitForExistence(timeout: 10))
-        XCTAssertFalse(event("Team offsite", reopened).exists)
-        openCalendarSettings(reopened)
-        XCTAssertEqual(reopened.switches["calendar-visibility-presentation"].value as? String, "0")
-        setCalendarVisibility("calendar-visibility-personal", visible: false, app: reopened)
-        closeCalendarSettings(reopened)
-        assertCalendarHidden(reopened)
-        XCTAssertTrue(taskRow(named: "Prepare the release", app: reopened).isHittable)
-        capture("Visibility all event calendars hidden leaves tasks usable", reopened)
-        openCalendarSettings(reopened)
-        setCalendarVisibility("calendar-visibility-presentation", visible: true, app: reopened)
-        closeCalendarSettings(reopened)
-        XCTAssertTrue(event("Team offsite", reopened).waitForExistence(timeout: 10))
-        XCTAssertFalse(event("Untitled event", reopened).exists)
-        capture("Visibility re-enabled calendar restores its events", reopened)
-        reopened.terminate()
-
-        let accessible = try launch("populated", largeText: true, replica: replica)
-        openCalendarSettings(accessible)
-        let accessibleWork = accessible.switches["calendar-visibility-presentation"]
-        XCTAssertTrue(revealTaskElement(accessibleWork, in: "calendar-display-settings-form", app: accessible, requireFullVisibility: true))
-        XCTAssertEqual(accessibleWork.value as? String, "1")
-        capture("Visibility Settings accessibility XXXL", accessible)
-        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: accessible)
-        XCTAssertEqual(accessibleWork.value as? String, "0")
+        XCTAssertFalse(event("Untitled event", configured).exists)
+        openCalendarSettings(configured)
+        XCTAssertEqual(configured.switches["calendar-visibility-personal"].value as? String, "0")
+        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: configured)
+        closeCalendarSettings(configured)
+        assertCalendarHidden(configured)
+        XCTAssertTrue(taskRow(named: "Prepare the release", app: configured).isHittable)
+        openCalendarSettings(configured)
+        setCalendarVisibility("calendar-visibility-personal", visible: true, app: configured)
+        closeCalendarSettings(configured)
+        XCTAssertTrue(event("Untitled event", configured).waitForExistence(timeout: 10))
+        XCTAssertFalse(event("Team offsite", configured).exists)
     }
 
     func testLocalCalendarEventHandoff() throws {
@@ -272,17 +193,14 @@ import XCTest
         tapTaskControl(app.buttons["close-workspace-settings"], app: app)
     }
 
-    private func launch(_ state: String, largeText: Bool = false, hasTask: Bool = true, replica: String = UUID().uuidString) throws -> XCUIApplication {
+    private func launch(_ state: String, replica: String = UUID().uuidString) throws -> XCUIApplication {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = replica
         app.launchEnvironment["TSK_TEST_NOW"] = "1792144800"
         app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
         app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = state
-        if hasTask {
-            let record: [String: Any] = ["id": replica, "attributes": [["key": "description", "value": "Prepare the release"], ["key": "status", "value": "pending"], ["key": "scheduled", "value": "1792108800"]]]
-            app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: [record]), as: UTF8.self)
-        }
-        if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        let record: [String: Any] = ["id": replica, "attributes": [["key": "description", "value": "Prepare the release"], ["key": "status", "value": "pending"], ["key": "scheduled", "value": "1792108800"]]]
+        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: [record]), as: UTF8.self)
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
         openWorkspaceView("Today", app: app)

@@ -117,32 +117,6 @@ import XCTest
         XCTAssertTrue(taskRow(named: "After capture", app: app).waitForExistence(timeout: 10))
     }
 
-    func testOversizedResultAndFailedDeliveryKeepExactlyOneDurableTaskPerAdd() throws {
-        let app = taskTestApplication()
-        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
-        app.launch()
-        selectAllTasks(app)
-        let url = try actionURL(description: "Oversized callback", extra: [URLQueryItem(name: "project", value: String(repeating: "é", count: 2000))])
-        let host = try send(url)
-        let result = try callback(host)
-        XCTAssertEqual(result["savedLocally"] as? Bool, true)
-        let error = try XCTUnwrap(result["error"] as? [String: Any])
-        XCTAssertEqual(error["code"] as? String, "result_too_large")
-        let id = try XCTUnwrap(result["uuid"] as? String)
-        host.terminate()
-        _ = try send("tsk://add?description=Undeliverable%20callback&x-success=tsk-unregistered-fixture%3A%2F%2Fdone")
-        XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
-        capture("Failed callback delivery reports durable local success", app)
-        app.alerts.buttons["OK"].tap()
-        app.terminate()
-        app.launch()
-        selectAllTasks(app)
-        XCTAssertTrue(app.buttons["task-" + id].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Oversized callback")).count, 1)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Undeliverable callback")).count, 1)
-    }
-
     func testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace() throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
@@ -192,7 +166,7 @@ import XCTest
         app.buttons["close-workspace-settings"].tap()
     }
 
-    func testSystemFindCallbackReturnsRichPagesEmptyListsAndExplicitOversizeFailure() throws {
+    func testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure() throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
@@ -203,7 +177,10 @@ import XCTest
         let firstID = try XCTUnwrap(first["uuid"] as? String)
         host.terminate()
         _ = try send(try actionURL(description: "Find callback B", extra: [URLQueryItem(name: "project", value: String(repeating: "é", count: 2000))]))
-        _ = try callback(host)
+        let oversizedAdd = try callback(host)
+        XCTAssertEqual(oversizedAdd["savedLocally"] as? Bool, true)
+        XCTAssertEqual((oversizedAdd["error"] as? [String: Any])?["code"] as? String, "result_too_large")
+        let oversizedID = try XCTUnwrap(oversizedAdd["uuid"] as? String)
         func findURL(_ query: [URLQueryItem]) throws -> String {
             var url = URLComponents(string: "tsk://find")!
             url.queryItems = query + [URLQueryItem(name: "x-success", value: "tsk-action-fixture://done?token=a%2Bb&token=second")]
@@ -231,6 +208,18 @@ import XCTest
         XCTAssertEqual((oversized["error"] as? [String: Any])?["code"] as? String, "result_too_large")
         XCTAssertNil(oversized["tasks"])
         capture("Find callback explicitly rejects an oversized result without truncation", host)
+        host.terminate()
+        _ = try send("tsk://add?description=Undeliverable%20callback&x-success=tsk-unregistered-fixture%3A%2F%2Fdone")
+        XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
+        capture("Failed callback delivery reports durable local success", app)
+        app.alerts.buttons["OK"].tap()
+        app.terminate()
+        app.launch()
+        selectAllTasks(app)
+        XCTAssertTrue(app.buttons["task-" + oversizedID].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Find callback B")).count, 1)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Undeliverable callback")).count, 1)
     }
 
     func testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections() throws {

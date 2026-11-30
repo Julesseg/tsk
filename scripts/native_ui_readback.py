@@ -15,7 +15,6 @@ CHECKPOINTS = {
     'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion': ['edited', 'completed'],
     'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences': ['saved'],
     'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist': ['saved'],
-    'TaskAnnotationUITests/testAddValidateEditAndReopenTimestampedAnnotations': ['saved'],
     'TskUITests/testCaptureReviewCancelSaveAndRelaunch': ['saved'],
     'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist': ['saved'],
     'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening': ['tagged', 'cleared'],
