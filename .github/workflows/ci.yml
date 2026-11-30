@@ -1,5 +1,5 @@
 name: CI
-run-name: CI · ${{ inputs.diagnostic_only && 'diagnostic' || github.event_name == 'schedule' && 'full' || inputs.ui_suite || 'smoke' }} · ${{ inputs.reason || github.event_name }}
+run-name: CI · ${{ inputs.diagnostic_only && 'diagnostic' || contains(fromJSON('["pull_request","schedule"]'), github.event_name) && 'full' || inputs.ui_suite || 'smoke' }} · ${{ inputs.reason || github.event_name }}
 
 on:
   push:
@@ -60,7 +60,7 @@ jobs:
       - name: Plan UI coverage and fixture requirements
         id: plan
         env:
-          UI_SUITE: ${{ inputs.diagnostic_only && 'diagnostic' || github.event_name == 'schedule' && 'full' || inputs.ui_suite || 'smoke' }}
+          UI_SUITE: ${{ inputs.diagnostic_only && 'diagnostic' || contains(fromJSON('["pull_request","schedule"]'), github.event_name) && 'full' || inputs.ui_suite || 'smoke' }}
           EXPECTED_SOURCE_SHA: ${{ inputs.expected_sha }}
         run: python3 scripts/plan-ui-tests.py "$UI_SUITE"
       - name: Verify test routing
@@ -75,7 +75,7 @@ jobs:
           python3 scripts/test-ui-shard-checks.py
           python3 scripts/test-ci-execution.py
           python3 scripts/test-native-test-selection.py
-      - name: Classify changed paths
+      - name: Decide whether to run tests
         id: route
         run: python3 scripts/ci-test-routing.py
 

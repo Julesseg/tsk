@@ -1,15 +1,17 @@
 # CI test tiers
 
-PRs and pushes to `main` run all Core, Native, Apple-framework and controller
-tests plus two iPhone smoke journeys. `App · XCUITest (macOS)` remains the
-required iPhone rollup; its name refers to the Mac runner. Native iPad support
-and coverage are retired under [ADR 0007](../adr/0007-iphone-only.md).
+Every PR, including documentation-only changes, runs all Core, Native,
+Apple-framework and controller tests plus the full iPhone suite. Pushes to
+`main` pair those host tests with iPhone smoke coverage, and documentation-only
+pushes use lightweight checks. `App · XCUITest (macOS)` remains the required
+iPhone rollup. Its name refers to the Mac runner. Native iPad support and
+coverage are retired under [ADR 0007](../adr/0007-iphone-only.md).
 The manual form defaults to smoke.
 
 | Coverage | iPhone | Trigger |
 | --- | --- | --- |
-| Smoke | 2 methods | PR, main push, explicit dispatch |
-| Full | 22 methods | Nightly at 02:00 UTC, explicit dispatch |
+| Smoke | 2 methods | Main push with non-documentation changes, explicit dispatch |
+| Full | 22 methods | Every PR, nightly at 02:00 UTC, explicit dispatch |
 | Diagnostic | 26 on-demand methods | `diagnostic_only=true` |
 | Text | 1 method | Explicit dispatch |
 | Regression | 3 methods | Explicit dispatch |
@@ -195,11 +197,10 @@ Installed system integrations remain in workspace.
 The task worker requires no server.
 Portable selection and ownership regressions run once on Linux; controller regressions run in the producer.
 
-Measure the complete iPhone-only workflow, including build, setup, queue and
-cleanup, before deciding whether full coverage belongs in PR checks. Removing
-iPad reduces runner work; it does not automatically halve elapsed time because
-the previous device workers ran in parallel. PR coverage remains smoke until a
-measured result supports changing that policy.
+For the PR coverage trial, measure elapsed time from workflow creation through
+the final job, including runner queue, build, setup, execution and cleanup.
+Compare it with recent smoke PR runs and report each worker's runner time
+separately because the two shards can run in parallel.
 
 Every execution worker owns one disposable simulator. Existing isolated
 ownership, cleanup traps and `always()` deletion remain. During UI
