@@ -1,7 +1,7 @@
 #if os(iOS)
 import Foundation
 
-public enum TodaySummaryPreferences {
+public enum UntimedTaskNotificationPreferences {
     public static let enabledKey = "today-summary-enabled"
     public static let minuteOfDayKey = "today-summary-minute-of-day"
     public static let defaultMinuteOfDay = 9 * 60

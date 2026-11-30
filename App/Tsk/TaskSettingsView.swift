@@ -23,7 +23,7 @@ struct TaskSettingsView: View {
                     Button("Synchronization", systemImage: "arrow.triangle.2.circlepath") { choose(.synchronization) }
                         .accessibilityIdentifier("synchronization-settings")
                 }
-                TodaySummarySettings(refreshNotifications: refreshNotifications)
+                UntimedTaskNotificationSettings(refreshNotifications: refreshNotifications)
             }
             .accessibilityIdentifier("workspace-settings-list")
             .navigationTitle("Settings")
@@ -37,10 +37,10 @@ struct TaskSettingsView: View {
     }
 }
 
-private struct TodaySummarySettings: View {
-    @AppStorage(TodaySummaryPreferences.enabledKey, store: TodaySummaryPreferences.defaults) private var enabled = false
-    @AppStorage(TodaySummaryPreferences.minuteOfDayKey, store: TodaySummaryPreferences.defaults)
-    private var minuteOfDay = TodaySummaryPreferences.defaultMinuteOfDay
+private struct UntimedTaskNotificationSettings: View {
+    @AppStorage(UntimedTaskNotificationPreferences.enabledKey, store: UntimedTaskNotificationPreferences.defaults) private var enabled = false
+    @AppStorage(UntimedTaskNotificationPreferences.minuteOfDayKey, store: UntimedTaskNotificationPreferences.defaults)
+    private var minuteOfDay = UntimedTaskNotificationPreferences.defaultMinuteOfDay
     let refreshNotifications: () -> Void
 
     private static let clock: Calendar = {
@@ -51,7 +51,7 @@ private struct TodaySummarySettings: View {
 
     private var time: Binding<Date> {
         Binding(get: {
-            Date(timeIntervalSince1970: TimeInterval(TodaySummaryPreferences.validMinuteOfDay(minuteOfDay) * 60))
+            Date(timeIntervalSince1970: TimeInterval(UntimedTaskNotificationPreferences.validMinuteOfDay(minuteOfDay) * 60))
         }, set: { date in
             let components = Self.clock.dateComponents([.hour, .minute], from: date)
             if let hour = components.hour, let minute = components.minute { minuteOfDay = hour * 60 + minute }
@@ -60,18 +60,18 @@ private struct TodaySummarySettings: View {
 
     var body: some View {
         Section {
-            Toggle("Daily Today summary", isOn: $enabled)
-                .accessibilityIdentifier("today-summary-enabled")
+            Toggle("Untimed task alerts", isOn: $enabled)
+                .accessibilityIdentifier("untimed-task-alerts-enabled")
             if enabled {
                 DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
                     .environment(\.calendar, Self.clock)
                     .environment(\.timeZone, Self.clock.timeZone)
-                    .accessibilityIdentifier("today-summary-time")
+                    .accessibilityIdentifier("untimed-task-alerts-time")
             }
         } header: {
             Text("Notifications")
         } footer: {
-            Text("One notification on days with unfinished work in Today.")
+            Text("Get a notification for each untimed task on its Scheduled day.")
         }
         .onChange(of: enabled) { refreshNotifications() }
         .onChange(of: minuteOfDay) { refreshNotifications() }

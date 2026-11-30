@@ -3,45 +3,47 @@ import Testing
 @testable import TskCore
 
 struct TaskNotificationTests {
-    @Test func dailySummaryUsesUnfinishedTodayWorkAndLocalTime() throws {
+    @Test func sharedTimeAlertsEachUntimedTaskOnItsScheduledDay() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
-        let now = try #require(calendar.date(from: DateComponents(year: 2030, month: 3, day: 9, hour: 7)))
+        let formatter = ISO8601DateFormatter()
+        let now = try #require(formatter.date(from: "2030-03-09T12:00:00Z"))
         let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
         let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
+        let todayAlert = try #require(formatter.date(from: "2030-03-09T13:15:00Z"))
+        let tomorrowAlert = try #require(formatter.date(from: "2030-03-10T12:15:00Z"))
+        let laterDeadline = todayAlert.addingTimeInterval(1_800)
 
-        func task(scheduled: Date? = nil, deadline: Date? = nil, status: String = "pending") -> TaskRecord {
-            var draft = TaskDraft(attributes: ["status": status])
-            if let scheduled { draft.setScheduled(.init(date: scheduled, hasTime: true)) }
-            if let deadline { draft.setDateIntent(.init(date: deadline, hasTime: false), for: .deadline) }
+        func task(_ title: String, scheduled: Date? = nil, hasTime: Bool = false, deadline: Date? = nil,
+                  status: String = "pending") -> TaskRecord {
+            var draft = TaskDraft(attributes: ["description": title, "status": status])
+            if let scheduled { draft.setScheduled(.init(date: scheduled, hasTime: hasTime)) }
+            if let deadline { draft.setDateIntent(.init(date: deadline, hasTime: true), for: .deadline) }
             return TaskRecord(id: UUID(), attributes: draft.attributes)
         }
 
-        func plan(_ tasks: [TaskRecord], time: DateComponents? = DateComponents(hour: 8, minute: 15), at instant: Date? = nil) -> TaskNotificationPlan {
-            TaskNotificationPlan(tasks: tasks, at: instant ?? now, calendar: calendar, todaySummaryTime: time)
+        let first = task("Send draft", scheduled: now, deadline: laterDeadline)
+        let second = task("Read notes", scheduled: now)
+        let future = task("Review plan", scheduled: tomorrow, deadline: yesterday)
+        let timed = task("Call team", scheduled: laterDeadline, hasTime: true)
+        let coincident = task("Submit form", scheduled: now, deadline: todayAlert)
+        let tasks = [first, second, future, timed, coincident, task("Earlier", scheduled: yesterday),
+                     task("Deadline only", deadline: yesterday), task("Unscheduled"),
+                     task("Completed", scheduled: now, status: "completed"),
+                     task("Deleted", scheduled: now, status: "deleted")]
+
+        func plan(time: DateComponents? = DateComponents(hour: 8, minute: 15), at instant: Date? = nil) -> TaskNotificationPlan {
+            TaskNotificationPlan(tasks: tasks, at: instant ?? now, calendar: calendar, untimedTaskTime: time)
         }
 
-        let carryover = task(scheduled: yesterday)
-        let deadlineFallback = task(deadline: yesterday)
-        let rescheduled = task(scheduled: tomorrow, deadline: yesterday)
-        let completed = task(scheduled: now, status: "completed")
-        let deleted = task(scheduled: now, status: "deleted")
-        let formatter = ISO8601DateFormatter()
-        let todaySummary = try #require(formatter.date(from: "2030-03-09T13:15:00Z"))
-        let tomorrowSummary = try #require(formatter.date(from: "2030-03-10T12:15:00Z"))
-
-        let disabled = plan([carryover, rescheduled], time: nil)
-        #expect(disabled.todaySummaries.isEmpty)
-        #expect(disabled.taskAlerts.map(\.taskID) == [rescheduled.id])
-        #expect(plan([completed, deleted, task()]).todaySummaries.isEmpty)
-        #expect(plan([rescheduled]).todaySummaries.first == tomorrowSummary)
-        #expect(plan([deadlineFallback]).todaySummaries.first == todaySummary)
-        #expect(plan([carryover]).todaySummaries.first == todaySummary)
-        let combined = plan([carryover, deadlineFallback, rescheduled])
-        #expect(Array(combined.todaySummaries.prefix(2)) == [todaySummary, tomorrowSummary])
-        #expect(combined.todaySummaries.count == 7)
-        #expect(combined.taskAlerts.map(\.taskID) == [rescheduled.id])
-        #expect(plan([carryover], at: todaySummary).todaySummaries.first == tomorrowSummary)
+        let enabled = plan()
+        #expect(enabled.untimedTaskAlerts.map(\.fireDate) == [todayAlert, todayAlert, tomorrowAlert])
+        #expect(Set(enabled.untimedTaskAlerts.map(\.taskID)) == [first.id, second.id, future.id])
+        #expect(Set(enabled.untimedTaskAlerts.map(\.title)) == ["Send draft", "Read notes", "Review plan"])
+        #expect(Set(enabled.taskAlerts.map(\.taskID)) == [first.id, timed.id, coincident.id])
+        #expect(plan(time: nil).untimedTaskAlerts.isEmpty)
+        #expect(plan(time: nil).taskAlerts.map(\.fireDate) == enabled.taskAlerts.map(\.fireDate))
+        #expect(plan(at: todayAlert).untimedTaskAlerts.map(\.taskID) == [future.id])
     }
 
     @Test func onlyFutureTimedDatesOnActionableTasksProduceNotifications() {

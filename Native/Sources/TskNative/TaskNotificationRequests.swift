@@ -6,20 +6,21 @@ import UserNotifications
 @available(iOS 15, macOS 12, *)
 struct TaskNotificationRequests {
     private static let taskPrefix = "tsk.timed-task."
-    private static let summaryPrefix = "tsk.today-summary."
+    private static let untimedTaskPrefix = "tsk.untimed-task."
+    private static let obsoleteSummaryPrefix = "tsk.today-summary."
     private static let maximumPendingRequests = 64
 
     let removals: [String]
     let additions: [UNNotificationRequest]
 
-    init(notifications: [TaskNotification], todaySummaries: [Date] = [], pending: [UNNotificationRequest],
-         deliveredSummaryIDs: Set<String> = []) {
+    init(notifications: [TaskNotification], untimedTaskAlerts: [TaskNotification] = [], pending: [UNNotificationRequest],
+         deliveredUntimedTaskIDs: Set<String> = []) {
         let owned = pending.filter { Self.owns($0.identifier) }
         var desired = notifications.map(Self.taskRequest)
-        let summaryCapacity = max(0, Self.maximumPendingRequests - desired.count - (pending.count - owned.count))
-        let summaries = todaySummaries.lazy.map(Self.summaryRequest)
-            .filter { !deliveredSummaryIDs.contains($0.identifier) }
-        desired.append(contentsOf: summaries.prefix(summaryCapacity))
+        let untimedCapacity = max(0, Self.maximumPendingRequests - desired.count - (pending.count - owned.count))
+        let untimedRequests = untimedTaskAlerts.lazy.map(Self.untimedTaskRequest)
+            .filter { !deliveredUntimedTaskIDs.contains($0.identifier) }
+        desired.append(contentsOf: untimedRequests.prefix(untimedCapacity))
         let identifiers = Set(desired.map(\.identifier))
         let existing = Dictionary(uniqueKeysWithValues: owned.map { ($0.identifier, $0) })
         removals = owned.map(\.identifier).filter { !identifiers.contains($0) }
@@ -30,7 +31,7 @@ struct TaskNotificationRequests {
     }
 
     static func owns(_ identifier: String) -> Bool {
-        identifier.hasPrefix(taskPrefix) || identifier.hasPrefix(summaryPrefix)
+        identifier.hasPrefix(taskPrefix) || identifier.hasPrefix(untimedTaskPrefix) || identifier.hasPrefix(obsoleteSummaryPrefix)
     }
 
     private static func taskRequest(for notification: TaskNotification) -> UNNotificationRequest {
@@ -41,12 +42,12 @@ struct TaskNotificationRequests {
         return request(identifier: identifier, content: content, fireDate: notification.fireDate)
     }
 
-    private static func summaryRequest(for fireDate: Date) -> UNNotificationRequest {
+    private static func untimedTaskRequest(for notification: TaskNotification) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = "Today"
-        content.body = "You have unfinished tasks in Today."
-        let day = fireDate.formatted(Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day())
-        return request(identifier: summaryPrefix + day, content: content, fireDate: fireDate)
+        content.title = notification.title
+        let day = notification.fireDate.formatted(Date.ISO8601FormatStyle(dateSeparator: .dash, timeZone: .current).year().month().day())
+        let identifier = untimedTaskPrefix + notification.taskID.uuidString.lowercased() + "." + day
+        return request(identifier: identifier, content: content, fireDate: notification.fireDate)
     }
 
     private static func request(identifier: String, content: UNNotificationContent, fireDate: Date) -> UNNotificationRequest {
@@ -64,8 +65,7 @@ struct TaskNotificationRequests {
               !trigger.repeats, trigger.dateComponents == (desired.trigger as? UNCalendarNotificationTrigger)?.dateComponents else { return false }
         let content = prior.content
         return content.title.utf8.elementsEqual(desired.content.title.utf8)
-            && content.body.utf8.elementsEqual(desired.content.body.utf8)
-            && content.subtitle.isEmpty && content.sound == nil && content.badge == nil
+            && content.body.isEmpty && content.subtitle.isEmpty && content.sound == nil && content.badge == nil
             && content.interruptionLevel == desired.content.interruptionLevel
     }
 }

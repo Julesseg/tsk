@@ -53,46 +53,65 @@ struct TaskNotificationRequestsTests {
         #expect(removed.removals == [request.identifier])
     }
 
-    @Test func reconcilesOneSummaryPerDayAlongsideTimedTaskAlerts() throws {
+    @Test func reconcilesSeparateUntimedTaskAlertsAtTheSharedTime() throws {
         guard #available(iOS 15, macOS 12, *) else { return }
         let calendar = Calendar.autoupdatingCurrent
-        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: Date()))
+        let now = Date()
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
         let date = try #require(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow))
-        let later = date.addingTimeInterval(900)
-        let task = TaskRecord(id: UUID(), attributes: ["status": "pending", "due": String(Int(date.timeIntervalSince1970))])
-        let alerts = TaskNotification.upcoming(for: [task], at: Date())
+        let timedTask = TaskRecord(id: UUID(), attributes: ["status": "pending", "due": String(Int(date.timeIntervalSince1970))])
+        let untimedTasks = ["Send draft", "Read notes"].map { title in
+            var draft = TaskDraft(attributes: ["status": "pending", "description": title])
+            draft.setScheduled(.init(date: tomorrow, hasTime: false))
+            return TaskRecord(id: UUID(), attributes: draft.attributes)
+        }
 
-        let initial = TaskNotificationRequests(notifications: alerts, todaySummaries: [date], pending: [])
-        #expect(initial.additions.count == 2)
-        let summary = try #require(initial.additions.first { $0.content.title == "Today" })
-        let trigger = try #require(summary.trigger as? UNCalendarNotificationTrigger)
-        #expect(TaskNotificationRequests.owns(summary.identifier))
-        #expect(summary.content.body == "You have unfinished tasks in Today.")
-        #expect(summary.content.interruptionLevel == .active)
-        #expect(trigger.nextTriggerDate() == date)
-        #expect(!trigger.repeats)
+        func plan(minute: Int) -> TaskNotificationPlan {
+            TaskNotificationPlan(tasks: [timedTask] + untimedTasks, at: now, calendar: calendar,
+                                 untimedTaskTime: DateComponents(hour: 9, minute: minute))
+        }
+
+        let original = plan(minute: 0)
+        let alerts = original.taskAlerts
+        let initial = TaskNotificationRequests(notifications: alerts, untimedTaskAlerts: original.untimedTaskAlerts, pending: [])
+        #expect(initial.additions.count == 3)
+        let untimed = initial.additions.filter { $0.content.interruptionLevel == .active }
+        #expect(Set(untimed.map(\.content.title)) == ["Send draft", "Read notes"])
+        #expect(Set(untimed.map(\.identifier)).count == 2)
+        for request in untimed {
+            let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
+            #expect(TaskNotificationRequests.owns(request.identifier))
+            #expect(request.content.body.isEmpty)
+            #expect(trigger.nextTriggerDate() == date)
+            #expect(!trigger.repeats)
+        }
 
         let pending = initial.additions
-        let unchanged = TaskNotificationRequests(notifications: alerts, todaySummaries: [date], pending: pending)
+        let unchanged = TaskNotificationRequests(notifications: alerts, untimedTaskAlerts: original.untimedTaskAlerts, pending: pending)
         #expect(unchanged.additions.isEmpty)
         #expect(unchanged.removals.isEmpty)
-        let edited = TaskNotificationRequests(notifications: alerts, todaySummaries: [later], pending: pending)
-        #expect(edited.additions.map(\.identifier) == [summary.identifier])
-        #expect((edited.additions.first?.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() == later)
-        #expect(edited.removals.isEmpty)
-        let alreadyDelivered = TaskNotificationRequests(notifications: alerts, todaySummaries: [later],
-                                                       pending: pending, deliveredSummaryIDs: [summary.identifier])
-        #expect(alreadyDelivered.additions.isEmpty)
-        #expect(alreadyDelivered.removals == [summary.identifier])
 
-        let disabled = TaskNotificationRequests(notifications: alerts, pending: pending)
+        let later = plan(minute: 15).untimedTaskAlerts
+        let edited = TaskNotificationRequests(notifications: alerts, untimedTaskAlerts: later, pending: pending)
+        #expect(Set(edited.additions.map(\.identifier)) == Set(untimed.map(\.identifier)))
+        #expect(edited.additions.allSatisfy { ($0.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() == date.addingTimeInterval(900) })
+        #expect(edited.removals.isEmpty)
+
+        let delivered = try #require(untimed.first)
+        let updated = TaskNotificationRequests(notifications: alerts, untimedTaskAlerts: later, pending: pending,
+                                               deliveredUntimedTaskIDs: [delivered.identifier])
+        #expect(updated.additions.map(\.identifier) == untimed.dropFirst().map(\.identifier))
+        #expect(updated.removals == [delivered.identifier])
+
+        let obsolete = UNNotificationRequest(identifier: "tsk.today-summary.2030-03-09", content: delivered.content, trigger: nil)
+        let disabled = TaskNotificationRequests(notifications: alerts, pending: pending + [obsolete])
         #expect(disabled.additions.isEmpty)
-        #expect(disabled.removals == [summary.identifier])
+        #expect(Set(disabled.removals) == Set(untimed.map(\.identifier) + [obsolete.identifier]))
 
         let unrelated = (1...63).map {
-            UNNotificationRequest(identifier: "other-\($0)", content: summary.content, trigger: nil)
+            UNNotificationRequest(identifier: "other-\($0)", content: delivered.content, trigger: nil)
         }
-        let full = TaskNotificationRequests(notifications: alerts, todaySummaries: [date], pending: unrelated)
+        let full = TaskNotificationRequests(notifications: alerts, untimedTaskAlerts: original.untimedTaskAlerts, pending: unrelated)
         #expect(full.additions.count == 1)
         #expect(full.additions.first?.content.interruptionLevel == .timeSensitive)
         #expect(full.removals.isEmpty)
