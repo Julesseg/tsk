@@ -11,7 +11,7 @@ PHONE_SMOKE = (
     'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
 )
 
-NIGHTLY = (
+FULL = (
     'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
     'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
     'TaskActionURLUITests/testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors',
@@ -80,7 +80,7 @@ REGRESSION = (
     "TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion",
     "TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening",
 )
-SUITES = dict(smoke=PHONE_SMOKE, full=NIGHTLY, diagnostic=DIAGNOSTIC,
+SUITES = dict(smoke=PHONE_SMOKE, full=FULL, diagnostic=DIAGNOSTIC,
               text=TEXT, menu=MENU, regression=REGRESSION)
 TEST_ROOT = pathlib.Path(__file__).resolve().parent.parent / "App" / "TskUITests"
 TASK_PARTITION = {
@@ -118,7 +118,7 @@ def selected_methods(filters):
 
 def validate_cadence():
     available = test_methods()
-    registered = ["TskUITests/" + case for case in NIGHTLY + ON_DEMAND]
+    registered = ["TskUITests/" + case for case in FULL + ON_DEMAND]
     if len(registered) != len(set(registered)):
         raise ValueError("Each UI test must have exactly one cadence")
     unknown = set(registered) - available
@@ -127,12 +127,12 @@ def validate_cadence():
     unregistered = available - set(registered)
     if unregistered:
         raise ValueError("UI tests need an explicit cadence: " + ", ".join(sorted(unregistered)))
-    if not set(CHECKPOINTS) <= set(NIGHTLY + ON_DEMAND):
+    if not set(CHECKPOINTS) <= set(FULL + ON_DEMAND):
         raise ValueError("Native readback checkpoint names must match retained methods")
     if any(not phases or len(phases) != len(set(phases)) for phases in CHECKPOINTS.values()):
         raise ValueError("Native readback checkpoints must be nonempty and unique")
-    if not set(PHONE_SMOKE) <= set(NIGHTLY):
-        raise ValueError("Smoke must be a subset of nightly coverage")
+    if not set(PHONE_SMOKE) <= set(FULL):
+        raise ValueError("Smoke must be a subset of full coverage")
 
 
 def selection(suite, family, partition="all"):

@@ -11,25 +11,24 @@ The manual form defaults to smoke.
 | Coverage | iPhone | Trigger |
 | --- | --- | --- |
 | Smoke | 2 methods | Main push with non-documentation changes, explicit dispatch |
-| Full | 22 methods | Every PR, nightly at 02:00 UTC, explicit dispatch |
+| Full | 22 methods | Every PR, explicit dispatch |
 | Diagnostic | 26 on-demand methods | `diagnostic_only=true` |
 | Text | 1 method | Explicit dispatch |
 | Regression | 3 methods | Explicit dispatch |
 | Menu | 4 methods | Explicit dispatch |
 
-`full` means the reviewed nightly selection, not every UI test in the target.
-[scripts/ui-test-selection.py](../../scripts/ui-test-selection.py) lists exact
-methods for every suite. Each of the 48 retained methods has exactly one primary
-cadence: nightly or on demand. Smoke is a subset of nightly; focused suites may
-combine both. An unregistered, duplicated or missing method fails routing, so a
-new test cannot silently expand PR or nightly coverage. Inline actor attributes
-are included in source discovery.
+The [UI test manifest](../../scripts/ui-test-selection.py) lists the 22 full
+methods and the other suite selections. Each of the 48 retained methods is registered in
+exactly one group, full or on demand. Smoke is a subset of full coverage.
+Focused suites may combine methods from both groups. An unregistered,
+duplicated or missing method fails routing. Inline actor attributes are included
+in source discovery.
 
 Smoke covers inline capture/cancellation/save/relaunch, row validation/native
 pickers/outside-save/durable completion.
 Smoke needs no synchronization server or independent peer.
 
-Nightly keeps Scheduled slot touch-down and sweep selection, bulk failed Apply, staged project/tag/priority edits and selection retention,
+Full coverage keeps Scheduled slot touch-down and sweep selection, bulk failed Apply, staged project/tag/priority edits and selection retention,
 row notes and tag validation, occurrence success/failure, series metadata preview/cancel/save, external add/modify/complete/delete/callback URLs, structured Find results/callbacks and draft-safe navigation. Modify retains its two installed-URL journeys for atomic fields/tag modes/clears and draft safety. Open Task/Open View coverage adds fresh/completed/missing task identities, planner, Inbox and exact projects, project return paths and actual callbacks. Full coverage is
 required for workflow/system changes and behavior outside smoke. It does not
 certify on-demand scenarios. Run the relevant focused/on-demand suite when a
@@ -38,8 +37,8 @@ change touches those contracts. Moving frequency does not establish acceptance.
 On-demand coverage retains genuine lower-priority UI contracts: appearance and
 large text, exact row geometry and animation drift, native Project-menu stress,
 focus and retained-open scroll, Calendar display settings, inline annotation editing, recurring authoring/copy, undeliverable callbacks, Scheduled precision,
-native task dragging and retained completion history. These do not run automatically at
-night or on PRs. Their original assertions and deadlines remain. See the
+native task dragging and retained completion history. Run them through manual
+dispatch. Their original assertions and deadlines remain. See the
 [consolidation record](test-suite-consolidation.md) for the deletion rationale,
 baseline and accepted gaps.
 
@@ -284,7 +283,7 @@ Use the helper after publishing a frozen branch:
 
 ```sh
 python3 scripts/dispatch-ui-tests.py --ref <branch> --suite full \
-  --reason 'Verify the reviewed nightly selection at this source revision'
+  --reason 'Verify the full selection at this source revision'
 ```
 
 It reuses queued/running manual work only for matching source, branch and suite.
@@ -296,7 +295,7 @@ rerun; `--force` is reserved for an explicitly reasoned new experiment. Verify t
 resulting run SHA. A branch move during admission fails rather than dispatching
 an unintended source.
 
-PR/push, nightly, full/manual and focused diagnostics have separate concurrency
+PR/push, manual and focused diagnostics have separate concurrency
 groups. Repeated manual requests queue instead of cancelling in-flight evidence;
 the helper avoids sequential duplicates. Direct Actions-form requests and
 simultaneous clients still need inspection: concurrency is not a global cache
@@ -308,11 +307,11 @@ same-source retry for evidenced infrastructure failure; keep the first verdict
 and stop repeated retries if the cause persists. Focused results supplement full
 acceptance and cannot satisfy canonical branch protection by themselves.
 
-Documentation-only changes run routing and named UI workers on Linux without
-Xcode or simulators. Unknown/mixed/empty/invalid diffs run normal tests. Nightly
-and manual dispatch always request real coverage. The installable Release
-workflow runs automatically for every PR, with manual rebuilds also available;
-see [release documentation](../../ci/README.md).
+Documentation-only pushes to `main` run routing and named UI workers on Linux
+without Xcode or simulators. Unknown, mixed, empty or invalid push diffs run
+normal tests. PRs and manual dispatch always request test coverage. The
+installable Release workflow runs automatically for every PR and supports
+[manual rebuilds](../../ci/README.md).
 
 Inspect selections without booting a simulator:
 

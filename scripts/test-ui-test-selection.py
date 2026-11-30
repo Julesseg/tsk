@@ -24,27 +24,27 @@ class SelectionTests(unittest.TestCase):
         })
         self.assertTrue(all(item.count("/") == 2 for item in filters))
 
-    def test_nightly_and_on_demand_classify_every_method_once(self):
-        nightly = selection.selected_methods(selection.selection("full", "iPhone"))
+    def test_full_and_on_demand_classify_every_method_once(self):
+        full = selection.selected_methods(selection.selection("full", "iPhone"))
         diagnostic = selection.selected_methods(selection.selection("diagnostic", "iPhone"))
-        self.assertEqual(len(nightly), 22)
+        self.assertEqual(len(full), 22)
         self.assertEqual(len(diagnostic), 26)
-        self.assertFalse(nightly & diagnostic)
-        self.assertEqual({method for method in nightly if "/TaskNavigationUITests/" in method}, {
+        self.assertFalse(full & diagnostic)
+        self.assertEqual({method for method in full if "/TaskNavigationUITests/" in method}, {
             "TskUITests/TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity",
             "TskUITests/TaskNavigationUITests/testInstalledOpenViewURLsReachPlannerInboxAndExactProjects",
             "TskUITests/TaskNavigationUITests/testNavigationCallbacksReportActualDraftFailureAndSuccessfulDestination",
         })
-        self.assertEqual(nightly | diagnostic, selection.test_methods())
-        self.assertLess(selection.selected_methods(selection.selection("smoke", "iPhone")), nightly)
-        self.assertIn("TskUITests/TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask", nightly)
-        self.assertIn("TskUITests/TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections", nightly)
-        self.assertIn("TskUITests/TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft", nightly)
+        self.assertEqual(full | diagnostic, selection.test_methods())
+        self.assertLess(selection.selected_methods(selection.selection("smoke", "iPhone")), full)
+        self.assertIn("TskUITests/TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask", full)
+        self.assertIn("TskUITests/TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections", full)
+        self.assertIn("TskUITests/TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft", full)
         self.assertIn("TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary", diagnostic)
         for suite in selection.SUITES:
             filters = selection.selection(suite, "iPhone")
             self.assertTrue(all(item.count("/") == 2 for item in filters))
-            self.assertTrue(selection.selected_methods(filters) <= nightly | diagnostic)
+            self.assertTrue(selection.selected_methods(filters) <= full | diagnostic)
             with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Only iPhone"):
                 selection.selection(suite, "iPad")
         with self.assertRaisesRegex(ValueError, "Unknown UI suite"):
@@ -55,13 +55,13 @@ class SelectionTests(unittest.TestCase):
         with patch.object(selection, "test_methods", return_value=available | {"TskUITests/NewTests/testNew"}):
             with self.assertRaisesRegex(ValueError, "explicit cadence.*NewTests/testNew"):
                 selection.selection("full", "iPhone")
-        for name, value in (("NIGHTLY", selection.NIGHTLY + (selection.NIGHTLY[0],)),
-                            ("ON_DEMAND", selection.ON_DEMAND + (selection.NIGHTLY[0],))):
+        for name, value in (("FULL", selection.FULL + (selection.FULL[0],)),
+                            ("ON_DEMAND", selection.ON_DEMAND + (selection.FULL[0],))):
             with patch.object(selection, name, value):
                 with self.assertRaisesRegex(ValueError, "exactly one cadence"):
                     selection.selection("full", "iPhone")
         with patch.object(selection, "PHONE_SMOKE", selection.PHONE_SMOKE + (selection.ON_DEMAND[0],)):
-            with self.assertRaisesRegex(ValueError, "subset of nightly"):
+            with self.assertRaisesRegex(ValueError, "subset of full"):
                 selection.selection("smoke", "iPhone")
 
     def test_discovery_includes_inline_actor_attributes(self):
@@ -82,12 +82,12 @@ class SelectionTests(unittest.TestCase):
                     "TskUITests/ActorTests/testPlain",
                 })
 
-    def test_shards_cover_nightly_once(self):
-        nightly = selection.selected_methods(selection.selection("full", "iPhone"))
+    def test_shards_cover_full_once(self):
+        full = selection.selected_methods(selection.selection("full", "iPhone"))
         groups = {name: selection.selection("full", "iPhone", name) for name in ("workspace", "row-editing")}
         workspace = selection.selected_methods(groups["workspace"])
         rows = selection.selected_methods(groups["row-editing"])
-        self.assertEqual(workspace | rows, nightly)
+        self.assertEqual(workspace | rows, full)
         self.assertFalse(workspace & rows)
         self.assertEqual((len(workspace), len(rows)), (14, 8))
         self.assertFalse(any("/TaskRowEditingUITests/" in case for case in workspace))
