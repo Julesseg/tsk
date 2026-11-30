@@ -36,6 +36,12 @@ extension XCTestCase {
         tapTaskControl(app.buttons[identifier], app: app, beforeSample: beforeSample, file: file, line: line)
     }
 
+    func tapBack(from title: String, to previousTitle: String, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let buttons = app.navigationBars[title].buttons
+        let back = buttons.matching(NSPredicate(format: "label IN %@", [previousTitle, "Back"])).firstMatch
+        tapTaskControl(back, app: app, file: file, line: line)
+    }
+
     func waitForTaskSave(_ app: XCUIApplication, row: XCUIElement, timeout: TimeInterval, editorID: String = "task-row-editor", file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let editor = app.descendants(matching: .any)[editorID].firstMatch
         let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !editor.exists && row.exists }, object: nil)
