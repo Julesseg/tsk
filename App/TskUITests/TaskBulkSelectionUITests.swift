@@ -270,7 +270,6 @@ import XCTest
         apply.tap()
         XCTAssertTrue(error.exists)
         app.buttons["cancel-task-selection"].tap()
-        app.terminate()
         let unchanged = try await storedTasks(app, checkpoint: "failed-apply")
         XCTAssertEqual(unchanged[first]?["scheduled"], "1792231200")
         XCTAssertEqual(unchanged[first]?["due"], "1792238400")
