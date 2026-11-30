@@ -457,8 +457,11 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertLessThan(title.frame.maxY, app.keyboards.firstMatch.frame.minY)
         XCTAssertLessThan(title.frame.height, app.frame.height / 2)
-        title.typeText(" scroll retained")
-        XCTAssertTrue((title.value as? String ?? "").contains("scroll retained"))
+        let marker = "729"
+        title.typeText(marker)
+        let editAppeared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", marker), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [editAppeared], timeout: 5), .completed, "The title must show the typed edit")
+        let editedTitle = try XCTUnwrap(title.value as? String)
         dismissTaskRowKeyboard(app)
         let list = app.collectionViews["task-list"]
         let originalY = title.frame.minY
@@ -470,7 +473,7 @@ import XCTest
         capture("List scrolled while retaining the expanded draft", app)
         for _ in 0..<4 where !title.isHittable { list.swipeUp() }
         XCTAssertTrue(title.isHittable)
-        XCTAssertTrue((title.value as? String ?? "").contains("scroll retained"))
+        XCTAssertEqual(title.value as? String, editedTitle)
         closeTaskRow(app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
     }
