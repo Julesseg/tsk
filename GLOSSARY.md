@@ -8,8 +8,20 @@ Shared language for managing Taskwarrior tasks through tsk.
 A piece of work tracked in Taskwarrior and managed through tsk.
 _Avoid_: Reminder as a synonym for a Taskwarrior task
 
+**Cancel a task**:
+Mark a task as deleted in Taskwarrior. The task record is retained.
+
+**Permanently delete a task**:
+Remove the task record from Taskwarrior.
+
 **Task view**:
 A presentation of a selected set of tasks for a particular task-management purpose.
+
+**Focus session**:
+A user's ordered selection of tasks to focus on. The session ends when the user closes it, the last task is completed, its Live Activity ends, or the next 4 a.m. local cutoff is reached.
+
+**Archived project**:
+A project deliberately moved under the `archive.` prefix along with its subprojects. Its tasks retain their status and history.
 
 **Day page**:
 A task view centered on one calendar day, showing its work, retained completion history, and calendar events. Tasks can be untimed or timed, with manual order within the day's date and time constraints.
@@ -55,3 +67,6 @@ _Avoid_: Occurrence as a synonym for recurring template
 **Occurrence**:
 An individual task generated from a recurring template for a particular due date.
 _Avoid_: Recurring template as a synonym for occurrence
+
+**Ghost occurrence**:
+A preview on the planner date of a future occurrence that Taskwarrior has yet to generate from its recurring template.
