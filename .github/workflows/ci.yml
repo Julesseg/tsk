@@ -1,5 +1,5 @@
 name: CI
-run-name: CI · ${{ github.event_name == 'push' && 'smoke' || 'full' }} · ${{ inputs.reason || github.event_name }}
+run-name: CI · full · ${{ inputs.reason || github.event_name }}
 
 on:
   push:
@@ -47,9 +47,8 @@ jobs:
       - name: Plan UI coverage and fixture requirements
         id: plan
         env:
-          UI_SUITE: ${{ github.event_name == 'push' && 'smoke' || 'full' }}
           EXPECTED_SOURCE_SHA: ${{ inputs.expected_sha }}
-        run: python3 scripts/plan-ui-tests.py "$UI_SUITE"
+        run: python3 scripts/plan-ui-tests.py full
       - name: Verify test routing
         run: |
           python3 scripts/test-ci-test-routing.py
@@ -269,7 +268,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    timeout-minutes: ${{ needs.changes.outputs.suite == 'full' && 165 || 60 }}
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix || '{"include":[{"family":"iPhone","partition":"all"}]}') }}
@@ -306,7 +305,7 @@ jobs:
         run: python3 scripts/create-ui-test-simulator.py --family "${{ matrix.family }}"
       - name: Run prebuilt UI tests
         if: needs.changes.outputs.run_tests == 'true'
-        timeout-minutes: ${{ needs.changes.outputs.suite == 'full' && 150 || 45 }}
+        timeout-minutes: 150
         working-directory: App
         env:
           UI_SUITE: ${{ needs.changes.outputs.suite }}

@@ -2,8 +2,8 @@
 
 Every PR, including documentation-only changes, runs Core, Linux Native, Apple
 Native, controller tests and the consolidated iPhone suite. Manual dispatch
-runs the same coverage. Code pushes to `main` use the two capture and row-editing
-smoke methods from that suite. Documentation-only pushes use lightweight checks.
+and code pushes to `main` run the same coverage, including merges and direct
+commits. Documentation-only pushes to `main` use lightweight checks.
 The required iPhone check is `App · XCUITest (macOS)`.
 
 The [manifest](../../scripts/ui-test-selection.py) assigns each PR journey to one
@@ -164,7 +164,7 @@ from another source or toolchain.
 Full coverage uses three workers after a single shared build. The workspace
 worker installs the action callback host. The results step compares each
 worker's xcresult with its selected methods and fails on missing, unexpected,
-repeated or nonpassing tests. The main-push smoke check uses one worker.
+repeated or nonpassing tests.
 
 For the PR coverage trial, measure elapsed time from workflow creation through
 the final job, including runner queue, build, setup, execution and cleanup.
@@ -217,9 +217,8 @@ monotonic deadline. Actual failed/cancelled/skipped workers and duplicate result
 fail immediately. Failure to converge remains red. A stale gate can be rerun
 alone; rerunning all UI workers to refresh API state is unnecessary.
 
-Build limit is 35 minutes, including a 20-minute UI build step. Smoke retains
-45-minute execution/60-minute worker limits; full retains 150-minute execution
-with a 165-minute worker limit. Each XCTest method retains its 600-second
+Build limit is 35 minutes, including a 20-minute UI build step. Full coverage
+has a 150-minute execution limit and a 165-minute worker limit. Each XCTest method retains its 600-second
 allowance. These are ceilings, not performance targets. A polling deadline does
 not interrupt a blocking XCTest accessibility call.
 
