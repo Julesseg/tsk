@@ -86,9 +86,11 @@ Dragging a task onto a timed event uses the event’s start as Scheduled. All-da
 
 Completed tasks stay checked and dimmed, preserving order on the planner page they occupied when completed. A Monday task carried into Wednesday and completed there stays on Wednesday. A Friday task completed early stays on Friday. This is history of the occupied planner page, not grouping strictly by the actual completion date. Completing a task does not rewrite Scheduled.
 
-## Retired notifications
+## Notifications
 
-An actionable task can alert at its future timed Scheduled and Deadline values. Untimed dates do not alert. When both fields share an instant, the task alerts once. The iPhone presents a Time Sensitive notification with the task title as its sole app-supplied text. Alerts are independent of planner placement.
+An actionable task can alert at its future timed Scheduled and Deadline values. The iPhone presents these as Time Sensitive notifications with the task title as the sole app-supplied text. Alerts are independent of planner placement.
+
+Settings can enable a shared local alert time for untimed Scheduled tasks. Each eligible task gets its own notification on its Scheduled day. If its timed Deadline falls at the same instant, the task alerts once. Untimed Deadline dates do not create alerts.
 
 ## Acceptance examples
 
@@ -101,7 +103,7 @@ An actionable task can alert at its future timed Scheduled and Deadline values. 
 | Several selected tasks are dragged across one timed row | All receive that row's Scheduled date and time on drop, preserving their relative order |
 | Deadline-only task without a project | Visible in Inbox and on its fallback planner day |
 | Yesterday's untimed task is unfinished at midnight | Appears on Today with yesterday's date; no automatic date rewrite |
-| Explicit midnight versus a date without time | Midnight is timed and can alert; the untimed task has no individual Scheduled alert |
+| Explicit midnight versus a date without time | Midnight alerts as a timed Scheduled value. An untimed Scheduled task alerts at the shared time when enabled. |
 
 ## Implementation boundary
 

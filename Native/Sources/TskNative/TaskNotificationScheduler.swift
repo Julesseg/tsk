@@ -49,13 +49,16 @@ public actor TaskNotificationScheduler: TaskPostCommitEffect {
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
         case .notDetermined:
-            guard !requestingAuthorization, await UIApplication.shared.applicationState == .active,
-                  try await !manager.upcomingNotifications().isEmpty else { return }
+            guard !requestingAuthorization, await UIApplication.shared.applicationState == .active else { return }
+            let plan = try await manager.notificationPlan(untimedTaskTime: UntimedTaskNotificationPreferences.time)
+            guard !plan.taskAlerts.isEmpty || !plan.untimedTaskAlerts.isEmpty else { return }
             requestAuthorization(from: center, manager: manager)
         case .authorized, .provisional, .ephemeral:
             let pending = await center.pendingNotificationRequests()
-            let notifications = try await manager.upcomingNotifications()
-            let changes = TaskNotificationRequests(notifications: notifications, pending: pending)
+            let plan = try await manager.notificationPlan(untimedTaskTime: UntimedTaskNotificationPreferences.time)
+            let deliveredIDs = plan.untimedTaskAlerts.isEmpty ? [] : await center.deliveredNotifications().map(\.request.identifier)
+            let changes = TaskNotificationRequests(notifications: plan.taskAlerts, untimedTaskAlerts: plan.untimedTaskAlerts,
+                                                   pending: pending, deliveredUntimedTaskIDs: Set(deliveredIDs))
             if !changes.removals.isEmpty { center.removePendingNotificationRequests(withIdentifiers: changes.removals) }
             for request in changes.additions {
                 guard let trigger = request.trigger as? UNCalendarNotificationTrigger, trigger.nextTriggerDate() != nil else { continue }
