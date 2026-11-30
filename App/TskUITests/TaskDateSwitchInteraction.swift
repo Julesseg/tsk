@@ -452,7 +452,7 @@ extension XCTestCase {
             }.min { $0.minY < $1.minY }
             let body = TaskRevealVisibleBody(visibleFrame: visible, top: top, keyboardFrame: keyboardFrame, bottomInsetFrame: insetFrame, tabBarFrame: tabBarFrame)
             let bottom = body.bottom
-            guard visible.width > 0, bottom - top > 60 else { break }
+            guard visible.width > 0, bottom > top else { break }
             var targetMidY: CGFloat?
             if element.exists {
                 let thumb = element.elementType == .switch ? element.switches.firstMatch : element
@@ -464,8 +464,8 @@ extension XCTestCase {
                     targetMidY = body.scrollTargetY(for: frame, requireFullVisibility: requireFullVisibility)
                 }
             }
+            guard step < maximumSteps, bottom - top > 60 else { break }
             let scrollUp = direction.update(targetMidY: targetMidY, bottom: bottom)
-            guard step < maximumSteps else { break }
             let distance = min(250, (bottom - top) * 0.45)
             let middle = (top + bottom) / 2
             let startY = middle + (scrollUp ? distance / 2 : -distance / 2)
