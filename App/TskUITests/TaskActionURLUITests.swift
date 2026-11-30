@@ -506,7 +506,6 @@ import XCTest
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: encodedRecords), as: UTF8.self)
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try completionURL(id: child))
         defer { host.terminate() }
         let task = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
