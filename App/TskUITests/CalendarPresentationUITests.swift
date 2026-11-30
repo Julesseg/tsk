@@ -150,10 +150,11 @@ import XCTest
             XCTAssertTrue(target.waitForExistence(timeout: 10))
             target.tap()
             XCTAssertTrue(calendar.wait(for: .runningForeground, timeout: 10))
-            let welcome = calendar.buttons["Continue"]
-            if welcome.exists { welcome.tap() }
-            let title = calendar.staticTexts["event-details-title-text"]
-            XCTAssertTrue(title.wait(for: \.label, toEqual: name, timeout: 5))
+            let welcome = calendar.buttons.matching(identifier: "Continue").allElementsBoundByIndex
+            if let button = welcome.first(where: { $0.isHittable }) { button.tap() }
+            let title = calendar.staticTexts.matching(identifier: "event-details-title-text")
+                .matching(NSPredicate(format: "label == %@", name)).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "Calendar must open the event named \(name)")
             app.activate()
         }
     }
