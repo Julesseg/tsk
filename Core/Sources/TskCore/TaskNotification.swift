@@ -17,9 +17,34 @@ public struct TaskNotification: Sendable {
     }
 }
 
+public struct TaskNotificationPlan: Sendable {
+    public let taskAlerts: [TaskNotification]
+    public let todaySummaries: [Date]
+
+    public init(tasks: [TaskRecord], at now: Date, calendar: Calendar = .autoupdatingCurrent,
+                todaySummaryTime: DateComponents?) {
+        taskAlerts = TaskNotification.upcoming(for: tasks, at: now, calendar: calendar)
+        guard let hour = todaySummaryTime?.hour, (0..<24).contains(hour),
+              let minute = todaySummaryTime?.minute, (0..<60).contains(minute) else {
+            todaySummaries = []
+            return
+        }
+
+        let today = calendar.startOfDay(for: now)
+        let unfinished = tasks.filter { TaskQuery.unfinished.includes($0, now: now, calendar: calendar) }
+        todaySummaries = (0..<7).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  let fireDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+                  calendar.isDate(fireDate, inSameDayAs: day), fireDate > now,
+                  unfinished.contains(where: { $0.isInToday(at: day, calendar: calendar) }) else { return nil }
+            return fireDate
+        }
+    }
+}
+
 public extension TaskManager {
-    func upcomingNotifications() async throws -> [TaskNotification] {
+    func notificationPlan(todaySummaryTime: DateComponents?) async throws -> TaskNotificationPlan {
         let records = try await replica.tasks()
-        return TaskNotification.upcoming(for: records, at: now(), calendar: calendar)
+        return TaskNotificationPlan(tasks: records, at: now(), calendar: calendar, todaySummaryTime: todaySummaryTime)
     }
 }

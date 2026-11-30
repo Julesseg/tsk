@@ -177,7 +177,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingRecurring) { RecurringTemplatesView(store: store).modifier(TaskWorkspacePanel(store: store)) }
         .sheet(isPresented: $isShowingSettings, onDismiss: presentPendingWorkspaceSetting) {
-            TaskSettingsView(calendar: calendar, choose: chooseWorkspaceSetting).modifier(TaskWorkspacePanel(store: store))
+            TaskSettingsView(calendar: calendar, choose: chooseWorkspaceSetting) {
+                Task { await TaskNotificationScheduler.shared.refresh(from: store.manager) }
+            }.modifier(TaskWorkspacePanel(store: store))
         }
     }
 
@@ -261,7 +263,10 @@ struct ContentView: View {
             } else if phase == .background { opportunities.background() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in calendar.sourceChanged() }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in calendar.sourceChanged() }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
+            calendar.sourceChanged()
+            Task { await TaskNotificationScheduler.shared.refresh(from: store.manager) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             Task {
                 await TaskNotificationScheduler.shared.refresh(from: store.manager)

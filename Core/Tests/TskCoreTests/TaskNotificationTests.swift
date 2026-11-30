@@ -3,6 +3,47 @@ import Testing
 @testable import TskCore
 
 struct TaskNotificationTests {
+    @Test func dailySummaryUsesUnfinishedTodayWorkAndLocalTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2030, month: 3, day: 9, hour: 7)))
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
+        let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: now))
+
+        func task(scheduled: Date? = nil, deadline: Date? = nil, status: String = "pending") -> TaskRecord {
+            var draft = TaskDraft(attributes: ["status": status])
+            if let scheduled { draft.setScheduled(.init(date: scheduled, hasTime: true)) }
+            if let deadline { draft.setDateIntent(.init(date: deadline, hasTime: false), for: .deadline) }
+            return TaskRecord(id: UUID(), attributes: draft.attributes)
+        }
+
+        func plan(_ tasks: [TaskRecord], time: DateComponents? = DateComponents(hour: 8, minute: 15), at instant: Date? = nil) -> TaskNotificationPlan {
+            TaskNotificationPlan(tasks: tasks, at: instant ?? now, calendar: calendar, todaySummaryTime: time)
+        }
+
+        let carryover = task(scheduled: yesterday)
+        let deadlineFallback = task(deadline: yesterday)
+        let rescheduled = task(scheduled: tomorrow, deadline: yesterday)
+        let completed = task(scheduled: now, status: "completed")
+        let deleted = task(scheduled: now, status: "deleted")
+        let formatter = ISO8601DateFormatter()
+        let todaySummary = try #require(formatter.date(from: "2030-03-09T13:15:00Z"))
+        let tomorrowSummary = try #require(formatter.date(from: "2030-03-10T12:15:00Z"))
+
+        let disabled = plan([carryover, rescheduled], time: nil)
+        #expect(disabled.todaySummaries.isEmpty)
+        #expect(disabled.taskAlerts.map(\.taskID) == [rescheduled.id])
+        #expect(plan([completed, deleted, task()]).todaySummaries.isEmpty)
+        #expect(plan([rescheduled]).todaySummaries.first == tomorrowSummary)
+        #expect(plan([deadlineFallback]).todaySummaries.first == todaySummary)
+        #expect(plan([carryover]).todaySummaries.first == todaySummary)
+        let combined = plan([carryover, deadlineFallback, rescheduled])
+        #expect(Array(combined.todaySummaries.prefix(2)) == [todaySummary, tomorrowSummary])
+        #expect(combined.todaySummaries.count == 7)
+        #expect(combined.taskAlerts.map(\.taskID) == [rescheduled.id])
+        #expect(plan([carryover], at: todaySummary).todaySummaries.first == tomorrowSummary)
+    }
+
     @Test func onlyFutureTimedDatesOnActionableTasksProduceNotifications() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
