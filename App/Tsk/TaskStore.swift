@@ -230,12 +230,15 @@ final class TaskStore {
         guard rowEditing == nil else { return }
         endTaskSelection()
         captureConfirmation = nil
+        rowEditing = TaskRowEditing(capturing: makeCaptureDraft(), context: completionContext, tasks: visibleTasks, now: currentDate)
+    }
+
+    func makeCaptureDraft() -> TaskRowDraft {
         let context: TaskCaptureContext
         if isDayPage { context = displayedDay < Calendar.autoupdatingCurrent.startOfDay(for: currentDate) ? .inbox : .day(displayedDay) }
         else if let name = projectSelection.projectName { context = .project(name) }
         else { context = .inbox }
-        let draft = TaskRowDraft(capturing: context)
-        rowEditing = TaskRowEditing(capturing: draft, context: completionContext, tasks: visibleTasks, now: currentDate)
+        return TaskRowDraft(capturing: context)
     }
 
     func confirmCapture(_ task: TaskRecord) {
@@ -252,8 +255,10 @@ final class TaskStore {
         if let taskDrag { return taskDrag.tasks }
         if let selectionGestureTasks { return selectionGestureTasks }
         if let rowEditing, rowEditing.context == completionContext { return rowEditing.tasks }
-        return completionFeedback.visibleTasks(tasks, context: completionContext)
+        return currentViewTasks
     }
+    var currentViewTasks: [TaskRecord] { completionFeedback.visibleTasks(tasks, context: completionContext) }
+
     func expandRow(_ task: TaskRecord, rowID: String? = nil) {
         guard !isSelectionPressActive, !isSelectingTasks, rowEditing == nil, !isSaving, visibleTasks.contains(where: { $0.id == task.id }) else { return }
         rowEditing = TaskRowEditing(task: task, rowID: rowID ?? "task-" + task.id.uuidString, context: completionContext, tasks: visibleTasks, now: currentDate)

@@ -8,8 +8,8 @@ final class TaskRowEditing {
     let isCapture: Bool
     let rowID: String
     let context: TaskCompletionFeedback.Context
-    let tasks: [TaskRecord]
-    let referenceDate: Date
+    private(set) var tasks: [TaskRecord]
+    private(set) var referenceDate: Date
     var draft: TaskRowDraft
     var parameter: TaskRowParameter?
     var savedTask: TaskRecord?
@@ -79,7 +79,16 @@ final class TaskRowEditing {
     }
 
     func saveAndCollapse(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool = false) async -> Bool {
-        guard !isSaving, !store.isSaving, isExpanded else { return false }
+        await save(in: store, reduceMotion: reduceMotion, includingParameter: includingParameter, continueCapture: false)
+    }
+
+    func submitCapture(_ draftID: UUID, in store: TaskStore, reduceMotion: Bool) async -> Bool {
+        guard isCapture, draft.original.id == draftID else { return false }
+        return await save(in: store, reduceMotion: reduceMotion, includingParameter: false, continueCapture: true)
+    }
+
+    private func save(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool, continueCapture: Bool) async -> Bool {
+        guard store.rowEditing === self, !isSaving, !store.isSaving, isExpanded else { return false }
         if parameter != nil && !includingParameter { parameter = nil; return false }
         if !isCapture && !draft.original.canEdit {
             parameter = nil
@@ -88,8 +97,10 @@ final class TaskRowEditing {
             return true
         }
         isSaving = true
+        defer { isSaving = false }
+        let submittedTitle = draft.taskDraft.description
         do {
-            if isCapture, draft.taskDraft.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if isCapture, submittedTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 await setExpanded(false, reduceMotion: reduceMotion)
                 store.rowEditing = nil
                 return true
@@ -104,20 +115,28 @@ final class TaskRowEditing {
             }
             guard let saved else {
                 error = store.error
-                isSaving = false
                 return false
             }
-            savedTask = saved
             parameter = nil
-            await setExpanded(false, reduceMotion: reduceMotion)
-            store.rowEditing = nil
+            if continueCapture {
+                let currentTitle = draft.taskDraft.description
+                draft = store.makeCaptureDraft()
+                draft.taskDraft.description = currentTitle.hasPrefix(submittedTitle)
+                    ? String(currentTitle.dropFirst(submittedTitle.count)) : currentTitle
+                tasks = store.currentViewTasks
+                referenceDate = store.currentDate
+                error = nil
+            } else {
+                savedTask = saved
+                await setExpanded(false, reduceMotion: reduceMotion)
+                store.rowEditing = nil
+            }
             if isCapture, !store.tasks.contains(where: { $0.id == saved.id }) {
                 store.confirmCapture(saved)
             }
             return true
         } catch {
             self.error = error.localizedDescription
-            isSaving = false
             return false
         }
     }

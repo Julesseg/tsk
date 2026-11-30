@@ -83,8 +83,23 @@ final class TskUITests: XCTestCase {
         XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
         screenshot("Browsed day capture is untimed with no project", app: app)
         app.buttons["close-row-parameter"].tap()
-        closeTaskRow(app)
+        tapTaskControl(app.buttons["row-priority"], app: app)
+        XCTAssertEqual(app.buttons["row-priority"].value as? String, "Low")
+        reviewedDescription.tap()
+        pressCaptureReturn(app)
+        assertFreshCaptureTitle(reviewedDescription, app: app)
+        XCTAssertEqual(app.buttons["row-priority"].value as? String, "None")
+        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, scheduledValue)
+        screenshot("Fresh draft on the same day after Return", app: app)
+        reviewedDescription.typeText("Pick up bread")
+        XCTAssertEqual(reviewedDescription.value as? String, "Pick up bread")
+        pressCaptureReturn(app)
+        assertFreshCaptureTitle(reviewedDescription, app: app)
+        pressCaptureReturn(app)
+        XCTAssertTrue(reviewedDescription.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertTrue(taskRow(named: "Buy milk from the market", app: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(taskRow(named: "Pick up bread", app: app).exists)
         screenshot("Tasks saved on browsed day", app: app)
         openWorkspaceView("Inbox", app: app)
         XCTAssertTrue(taskRow(named: "Deadline orphan", app: app).waitForExistence(timeout: 10))
@@ -137,9 +152,13 @@ final class TskUITests: XCTestCase {
         screenshot("Saved task expanded in Today", app: app)
         app.terminate()
         let saved = try await storedTasks(app, checkpoint: "saved")
-        XCTAssertEqual(saved.count, 6, "Only the three seeded and three saved tasks persist")
+        XCTAssertEqual(saved.count, 7, "Only the three seeded and four saved tasks persist")
         let attributes = try XCTUnwrap(saved.values.first { $0["description"] == "Buy milk from the market" })
         XCTAssertEqual(attributes["scheduled"], String(Int(capturedDay.timeIntervalSince1970)))
+        XCTAssertEqual(attributes["priority"], "L")
+        let next = try XCTUnwrap(saved.values.first { $0["description"] == "Pick up bread" })
+        XCTAssertEqual(next["scheduled"], attributes["scheduled"])
+        XCTAssertNil(next["priority"])
         XCTAssertEqual(saved.values.first { $0["description"] == "Project capture" }?["project"], "Work")
         let inbox = try XCTUnwrap(saved.values.first { $0["description"] == "Inbox capture" })
         XCTAssertNil(inbox["scheduled"])
@@ -148,6 +167,18 @@ final class TskUITests: XCTestCase {
         XCTAssertEqual(attributes["status"], "pending")
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 10))
+    }
+
+    private func pressCaptureReturn(_ app: XCUIApplication) {
+        let key = app.keyboards.firstMatch.buttons["Return"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.tap()
+    }
+
+    private func assertFreshCaptureTitle(_ title: XCUIElement, app: XCUIApplication) {
+        let blank = NSPredicate(format: "exists == true AND (value == nil OR value == '' OR value == %@)", title.placeholderValue ?? "What needs to be done?")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: blank, object: title)], timeout: 5), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
     private func capture(_ title: String, project: String, scheduled: String, app: XCUIApplication) throws {
