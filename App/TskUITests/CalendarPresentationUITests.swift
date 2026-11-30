@@ -9,7 +9,6 @@ import XCTest
     }
 
     override func tearDownWithError() throws {
-        XCUIApplication().terminate()
         XCUIDevice.shared.orientation = .portrait
         XCUIDevice.shared.appearance = .light
     }

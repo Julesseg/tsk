@@ -12,7 +12,6 @@ import XCTest
     }
 
     override func tearDownWithError() throws {
-        XCUIApplication().terminate()
         XCUIDevice.shared.orientation = .portrait
     }
 

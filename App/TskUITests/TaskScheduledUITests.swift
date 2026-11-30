@@ -5,7 +5,6 @@ final class TaskScheduledUITests: XCTestCase {
     private let taskID = "A6400000-0000-0000-0000-000000000001"
 
     override func setUpWithError() throws { continueAfterFailure = false }
-    override func tearDownWithError() throws { XCUIApplication().terminate() }
 
     func testNativeDraggingSavesLastCrossedIntentAndManualOrder() throws {
         let app = taskTestApplication()
@@ -394,7 +393,6 @@ final class TaskScheduledUITests: XCTestCase {
         openTaskRowParameter("scheduled", app: app)
         XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
         capture("Untimed capture survives relaunch", app: app)
-        app.terminate()
     }
 
     private func setScheduledTime(_ enabled: Bool, app: XCUIApplication) {

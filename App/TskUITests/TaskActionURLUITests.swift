@@ -8,9 +8,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Callback café & +", extra: []))
-        defer { host.terminate() }
         let success = try callback(host)
         XCTAssertEqual(success["savedLocally"] as? Bool, true)
         let task = try XCTUnwrap(success["task"] as? [String: Any])
@@ -48,13 +46,11 @@ import XCTest
         app.launchEnvironment["TSK_TEST_INTENT_DESCRIPTION"] = "Before URL draft"
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         taskRow(named: "Before URL draft", app: app).tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         replaceTaskText(title, with: "Saved before URL", app: app)
         let host = try send("tsk://add?description=After%20valid%20draft")
-        defer { host.terminate() }
         XCTAssertTrue(taskRow(named: "After valid draft", app: app).waitForExistence(timeout: 15))
         XCTAssertFalse(title.exists)
         XCTAssertFalse(app.buttons["task-url-back"].exists)
@@ -126,10 +122,8 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let url = try actionURL(description: "Oversized callback", extra: [URLQueryItem(name: "project", value: String(repeating: "é", count: 2000))])
         let host = try send(url)
-        defer { host.terminate() }
         let result = try callback(host)
         XCTAssertEqual(result["savedLocally"] as? Bool, true)
         let error = try XCTUnwrap(result["error"] as? [String: Any])
@@ -154,9 +148,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send("tsk://add?description=Find%20TRAIN&project=Travel&tags=rail&tags=trip&priority=H&scheduled=2026-11-05T08:30:00Z&deadline=2026-11-06T08:30:00Z")
-        defer { host.terminate() }
         XCTAssertTrue(taskRow(named: "Find TRAIN", app: app).waitForExistence(timeout: 20))
         host.terminate()
         _ = try send("tsk://add?description=Find%20child&project=Travel.Rail&tags=rail&tags=trip&priority=H")
@@ -205,9 +197,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Find callback A", extra: [URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "rail")]))
-        defer { host.terminate() }
         let created = try callback(host)
         let first = try XCTUnwrap(created["task"] as? [String: Any])
         let firstID = try XCTUnwrap(first["uuid"] as? String)
@@ -248,9 +238,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Modify original", extra: []))
-        defer { host.terminate() }
         let created = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         let id = try XCTUnwrap(created["uuid"] as? String)
         func modify(_ items: [URLQueryItem]) throws -> [String: Any] {
@@ -299,7 +287,6 @@ import XCTest
         app.launchEnvironment["TSK_TEST_INTENT_DESCRIPTION"] = "Before Modify"
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let row = taskRow(named: "Before Modify", app: app)
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         let id = try XCTUnwrap(UUID(uuidString: String(row.identifier.dropFirst(5)))).uuidString
@@ -308,7 +295,6 @@ import XCTest
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         replaceTaskText(title, with: "Draft saved before Modify", app: app)
         let host = try send("tsk://modify?id=\(id)&scheduled=2026-11-05T08:30:30Z&deadline=2026-11-06T09:45:00Z")
-        defer { host.terminate() }
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.value as? String, "Draft saved before Modify")
         XCTAssertTrue(app.buttons["row-scheduled"].exists && app.buttons["row-deadline"].exists)
@@ -335,9 +321,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Delete callback", extra: [URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "trip")]))
-        defer { host.terminate() }
         let created = try callback(host)
         let task = try XCTUnwrap(created["task"] as? [String: Any])
         let id = try XCTUnwrap(task["uuid"] as? String)
@@ -384,9 +368,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Delete after draft", extra: []))
-        defer { host.terminate() }
         let created = try callback(host)
         let id = try XCTUnwrap((created["task"] as? [String: Any])?["uuid"] as? String)
         host.terminate()
@@ -420,13 +402,11 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Complete URL train", extra: [
             URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "trip"),
             URLQueryItem(name: "priority", value: "H"), URLQueryItem(name: "scheduled", value: "2026-11-05T08:30:00Z"),
             URLQueryItem(name: "deadline", value: "2026-11-06T08:00:00Z")
         ]))
-        defer { host.terminate() }
         let added = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         let id = try XCTUnwrap(added["uuid"] as? String)
         host.terminate()
@@ -507,7 +487,6 @@ import XCTest
         app.launch()
         selectAllTasks(app)
         let host = try send(try completionURL(id: child))
-        defer { host.terminate() }
         let task = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         XCTAssertEqual(task["uuid"] as? String, child)
         XCTAssertEqual(task["status"] as? String, "completed")

@@ -16,8 +16,7 @@ import XCTest
         _ = try send("tsk://find?description=Navigation%20task&status=unfinished")
         XCTAssertTrue(app.navigationBars["Find Tasks"].waitForExistence(timeout: 15))
         capture("Find results before Open Task navigation", app)
-        let host = try send("tsk://open-task?id=" + id)
-        defer { host.terminate(); app.terminate() }
+        _ = try send("tsk://open-task?id=" + id)
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         XCTAssertEqual(title.value as? String, "Navigation task")
@@ -69,7 +68,6 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Work.Travel"].waitForExistence(timeout: 10))
         XCTAssertTrue(taskRow(named: "Navigation task", app: app).exists)
         capture("Back restores originating project breadcrumb", app)
-        app.terminate()
     }
 
     func testNavigationCallbacksReportActualDraftFailureAndSuccessfulDestination() throws {
@@ -108,8 +106,6 @@ import XCTest
         app.buttons["back-from-task-action"].tap()
         XCTAssertTrue(project.waitForExistence(timeout: 10))
         XCTAssertTrue(taskRow(named: "Saved before Open View", app: app).waitForExistence(timeout: 10))
-        host.terminate()
-        app.terminate()
     }
 
     private func fixture() -> XCUIApplication {
