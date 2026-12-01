@@ -16,7 +16,7 @@ import XCTest
     }
 
     func testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows() throws {
-        let app = try launch(plannerSlots: true)
+        let app = try launch(animationsEnabled: true, plannerSlots: true)
         let firstRow = app.buttons["task-" + first]
         let thirdRow = app.buttons["task-" + third]
         let firstSlot = scheduledSlot(first, app: app)
@@ -24,7 +24,14 @@ import XCTest
         let list = app.collectionViews["task-list"]
         let pill = app.buttons["planner-date-pill"]
         XCTAssertTrue(pill.waitForExistence(timeout: 5))
-        XCTAssertLessThan(pill.frame.width, app.frame.width * 0.6)
+        let collapsedFrame = pill.frame
+        let menu = app.buttons["workspace-menu"].frame
+        let capture = app.buttons["new-task"].frame
+        let width = min(app.frame.width, 440)
+        XCTAssertEqual(collapsedFrame.width, width * 0.545, accuracy: 3)
+        XCTAssertEqual(collapsedFrame.minX - menu.maxX, width / 30, accuracy: 1)
+        XCTAssertEqual(capture.minX - collapsedFrame.maxX, width / 30, accuracy: 1)
+        XCTAssertEqual(app.frame.maxY - collapsedFrame.maxY, width / 14, accuracy: 2)
         XCTAssertFalse(pill.frame.intersects(app.buttons["New task"].frame))
         XCTAssertTrue(thirdRow.waitForExistence(timeout: 10))
         XCTAssertLessThan(firstSlot.frame.maxX, firstRow.frame.minX)
@@ -43,6 +50,11 @@ import XCTest
         captureSelectionEvidence("Scheduled times, carryover and separate deadlines", app: app)
         let day = try XCTUnwrap(pill.value as? String)
         let settings = app.buttons["workspace-settings"].frame
+        let startPull = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        startPull.press(forDuration: 0.05, thenDragTo: startPull.withOffset(CGVector(dx: 0, dy: -45)),
+                        withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertFalse(app.otherElements["planner-month-calendar"].exists)
+        XCTAssertEqual(pill.frame, collapsedFrame)
         expandPlannerCalendar(app)
         let calendar = app.otherElements["planner-month-calendar"]
         XCTAssertGreaterThan(calendar.frame.minY, app.frame.midY)
@@ -128,7 +140,7 @@ import XCTest
 
         openWorkspaceView("Inbox", app: app)
         XCTAssertEqual(pill.value as? String, "-")
-        XCTAssertEqual(pill.frame.width, 2 * pill.frame.height, accuracy: 1)
+        XCTAssertEqual(pill.frame, collapsedFrame)
         captureSelectionEvidence("Inbox shows the compact date pill", app: app)
         pill.tap()
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
@@ -232,6 +244,7 @@ import XCTest
         selectPair(app)
         let pill = app.buttons["planner-date-pill"]
         XCTAssertTrue(pill.waitForExistence(timeout: 5))
+        let collapsedFrame = pill.frame
         pill.tap()
         let destination = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800))
         let date = app.buttons["planner-date-\(Int(destination.timeIntervalSince1970))"]
@@ -246,7 +259,7 @@ import XCTest
         captureSelectionEvidence("Calendar sheet shows the scheduling error", app: app)
         app.otherElements["planner-month-calendar"].swipeDown()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(pill.frame.height, 44, accuracy: 1)
+        XCTAssertEqual(pill.frame, collapsedFrame)
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
         for id in [first, second] {
             XCTAssertEqual(app.buttons["complete-task-row-" + id].value as? String, "Selected")

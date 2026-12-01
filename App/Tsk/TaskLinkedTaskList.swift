@@ -39,7 +39,7 @@ struct TaskLinkedTaskList: View {
         .overlay {
             if !showsTaskList, let workspaceControls {
                 GeometryReader { geometry in
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, availableWidth: geometry.size.width,
+                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry,
                                         controls: workspaceControls, openPlannerDay: openPlannerDay)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }

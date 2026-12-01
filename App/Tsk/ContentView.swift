@@ -97,22 +97,21 @@ struct ContentView: View {
 
     private var projectsWorkspace: some View {
         NavigationStack(path: $projectPath) {
-            List {
-                projectLink("No project", selection: .unassigned)
-                ForEach(store.availableProjects.map { UTF8String($0) }) { project in
-                    projectLink(project.rawValue, selection: .project(project.rawValue))
+            GeometryReader { geometry in
+                List {
+                    projectLink("No project", selection: .unassigned)
+                    ForEach(store.availableProjects.map { UTF8String($0) }) { project in
+                        projectLink(project.rawValue, selection: .project(project.rawValue))
+                    }
+                    if store.availableProjects.isEmpty {
+                        Text("Add a project when creating or editing a task.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                if store.availableProjects.isEmpty {
-                    Text("Add a project when creating or editing a task.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityIdentifier("projects-list")
-            .contentMargins(.bottom, TaskDayPaging.collapsedNavigatorHeight, for: .scrollContent)
-            .overlay {
-                GeometryReader { geometry in
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, availableWidth: geometry.size.width, controls: workspaceControls)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .accessibilityIdentifier("projects-list")
+                .contentMargins(.bottom, TaskWorkspaceFooter.Metrics(geometry).footerHeight, for: .scrollContent)
+                .overlay(alignment: .bottom) {
+                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry, controls: workspaceControls)
                 }
             }
             .navigationTitle("Projects")

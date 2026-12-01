@@ -40,9 +40,6 @@ final class TaskDayPaging {
     var calendarSource: Namespace.ID? {
         didSet { if calendarSource != nil { pendingJump = nil } }
     }
-    static let pillHeight: CGFloat = 44
-    static let verticalPadding: CGFloat = 8
-    static var collapsedNavigatorHeight: CGFloat { pillHeight + 2 * verticalPadding }
     var isCalendarVisible: Bool { calendarSource != nil }
     @ObservationIgnored var navigatorBounds = CGRect.zero
     var pages: [Date: [TaskRecord]] = [:]

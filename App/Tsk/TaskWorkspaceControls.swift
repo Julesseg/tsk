@@ -4,23 +4,55 @@ import TskCore
 struct TaskWorkspaceFooter: View {
     let store: TaskStore
     let paging: TaskDayPaging
-    let availableWidth: CGFloat
+    let geometry: GeometryProxy
     let controls: TaskWorkspaceControls?
     var openPlannerDay: ((Date) -> Void)? = nil
+    @State private var pull: CGFloat = 0
+
+    struct Metrics {
+        let width: CGFloat
+        let availableHeight: CGFloat
+        let bottomInset: CGFloat
+
+        init(_ geometry: GeometryProxy) {
+            width = min(geometry.size.width, 440)
+            availableHeight = geometry.size.height
+            bottomInset = geometry.safeAreaInsets.bottom
+        }
+
+        var diameter: CGFloat { max(44, width * 0.122) }
+        var margin: CGFloat { width / 14 }
+        var gap: CGFloat { width / 30 }
+        var pillWidth: CGFloat { max(diameter, width - 2 * (margin + diameter + gap)) }
+        var bottomPadding: CGFloat { margin - bottomInset }
+        var footerHeight: CGFloat { diameter + bottomPadding + 8 }
+    }
 
     var body: some View {
+        let metrics = Metrics(geometry)
         ZStack(alignment: .bottom) {
-            TaskDayNavigator(store: store, paging: paging, availableWidth: availableWidth, openPlannerDay: openPlannerDay)
-            if !paging.isCalendarVisible { controls }
+            TaskDayNavigator(store: store, paging: paging, availableWidth: geometry.size.width,
+                             metrics: metrics, pull: $pull, openPlannerDay: openPlannerDay)
+            if !paging.isCalendarVisible, let controls {
+                controls.buttons(diameter: metrics.diameter)
+                    .padding(.horizontal, metrics.margin)
+                    .frame(width: metrics.width)
+                    .opacity(max(0, 1 - pull / metrics.diameter))
+                    .allowsHitTesting(pull == 0)
+            }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: metrics.diameter, alignment: .bottom)
+        .padding(.top, 8)
+        .padding(.bottom, metrics.bottomPadding)
     }
 }
 
-struct TaskWorkspaceControls: View {
+struct TaskWorkspaceControls {
     let workspace: Binding<WorkspaceView>?
     let capture: () -> Void
 
-    var body: some View {
+    func buttons(diameter: CGFloat) -> some View {
         HStack {
             if let workspace {
                 Menu {
@@ -34,7 +66,7 @@ struct TaskWorkspaceControls: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    circle("line.3.horizontal")
+                    circle("line.3.horizontal", diameter: diameter)
                 }
                 .menuIndicator(.hidden)
                 .accessibilityLabel("Workspace menu")
@@ -42,19 +74,17 @@ struct TaskWorkspaceControls: View {
                 .accessibilityIdentifier("workspace-menu")
             }
             Spacer()
-            Button(action: capture) { circle("plus") }
+            Button(action: capture) { circle("plus", diameter: diameter) }
                 .accessibilityLabel("New task")
                 .accessibilityIdentifier("new-task")
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.vertical, TaskDayPaging.verticalPadding)
     }
 
-    private func circle(_ symbol: String) -> some View {
+    private func circle(_ symbol: String, diameter: CGFloat) -> some View {
         Image(systemName: symbol)
             .font(.title2)
-            .frame(width: TaskDayPaging.pillHeight, height: TaskDayPaging.pillHeight)
+            .frame(width: diameter, height: diameter)
             .contentShape(Circle())
             .glassEffect(.regular.interactive(), in: Circle())
     }

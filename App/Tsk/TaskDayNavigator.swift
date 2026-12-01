@@ -5,8 +5,12 @@ struct TaskDayNavigator: View {
     let store: TaskStore
     let paging: TaskDayPaging
     let availableWidth: CGFloat
+    let metrics: TaskWorkspaceFooter.Metrics
+    @Binding var pull: CGFloat
     var openPlannerDay: ((Date) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var calendarHeight: CGFloat = 340
+    @State private var finishingPull = false
     @Namespace private var calendarTransition
 
     private var calendar: Calendar { .autoupdatingCurrent }
@@ -23,22 +27,65 @@ struct TaskDayNavigator: View {
         })
     }
 
+    private var bottomTravel: CGFloat { max(0, metrics.margin - 8) }
+    private var pullTravel: CGFloat {
+        let height = min(metrics.availableHeight, calendarHeight + max(0, metrics.bottomInset - 8))
+        return max(1, height - metrics.diameter - bottomTravel)
+    }
+
     var body: some View {
+        let lift = min(pull, pullTravel)
+        let progress = lift / pullTravel
+        let sheetWidth = max(metrics.pillWidth, availableWidth - 16)
+        let width = metrics.pillWidth + (sheetWidth - metrics.pillWidth) * progress
+        let shape = RoundedRectangle(cornerRadius: metrics.diameter / 2 + 10 * progress)
         dateLabel
+            .opacity(max(0, 1 - lift / 30))
+            .frame(width: width, height: metrics.diameter + lift + bottomTravel * progress, alignment: .bottom)
+            .overlay(alignment: .top) {
+                if pull > 0 {
+                    TaskDayMonthCalendar(store: store, width: sheetWidth - 32, canChooseDate: canChooseDate, choose: chooseDate)
+                        .frame(width: sheetWidth)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarHeight = $0 }
+                        .overlay(alignment: .top) {
+                            Capsule().fill(.tertiary).frame(width: 36, height: 5).padding(.top, 6)
+                        }
+                        .opacity(min(1, max(0, (lift - 15) / 70)))
+                        .transition(.identity)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(shape)
+            .glassEffect(.regular, in: shape)
+            .offset(y: bottomTravel * progress)
+            .matchedTransitionSource(id: "date", in: calendarTransition)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .glassEffect(.regular, in: Capsule())
-            .overlay {
+            .overlay(alignment: .bottom) {
                 TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint, canReturnToToday: canReturnToToday,
                                  activate: openCalendar, returnToToday: returnToToday, pan: pan)
+                    .frame(width: metrics.pillWidth, height: metrics.diameter)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
             }
-            .matchedTransitionSource(id: "date", in: calendarTransition)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
-            .padding(.horizontal, 16)
-            .padding(.vertical, TaskDayPaging.verticalPadding)
-            .frame(maxWidth: .infinity)
             .sheet(isPresented: presentsCalendar) {
-                TaskDayMonthCalendar(store: store, canChooseDate: canChooseDate, choose: chooseDate)
-                    .navigationTransition(.zoom(sourceID: "date", in: calendarTransition))
+                GeometryReader { geometry in
+                    ScrollView {
+                        TaskDayMonthCalendar(store: store, width: geometry.size.width - 32, canChooseDate: canChooseDate, choose: chooseDate)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+                .presentationDetents([.height(calendarHeight)])
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.disabled)
+                .interactiveDismissDisabled(store.isSaving)
+                .navigationTransition(.zoom(sourceID: "date", in: calendarTransition))
+                .onAppear {
+                    pull = 0
+                    finishingPull = false
+                }
             }
             .onChange(of: store.completionContext) { _, _ in closeCalendar() }
             .onDisappear { closeCalendar() }
@@ -54,12 +101,12 @@ struct TaskDayNavigator: View {
                 }
                 .padding(.horizontal, 16)
             } else {
-                TaskDateDash().frame(minWidth: 2 * TaskDayPaging.pillHeight)
+                TaskDateDash()
             }
         }
         .font(.subheadline.weight(.semibold))
         .lineLimit(1)
-        .frame(height: TaskDayPaging.pillHeight)
+        .frame(height: metrics.diameter)
     }
 
     private var dayLabel: some View {
@@ -88,19 +135,40 @@ struct TaskDayNavigator: View {
     }
 
     private func pan(axis: Axis, distance: CGPoint, velocity: CGPoint, state: UIGestureRecognizer.State) {
+        guard !finishingPull else { return }
         switch state {
         case .began, .changed:
-            if axis == .horizontal && canChooseDate && canPage {
+            if axis == .vertical && canChooseDate {
+                pull = max(0, -distance.y)
+            } else if axis == .horizontal && canChooseDate && canPage {
                 paging.drag(distance: distance.x, width: availableWidth, store: store)
             }
         case .ended, .cancelled:
             let cancelled = state == .cancelled || !canChooseDate
             if axis == .vertical {
-                if !cancelled && distance.y + velocity.y * 0.15 <= -75 { openCalendar() }
+                let flick = distance.y < -20 && velocity.y < -600
+                if !cancelled && velocity.y < 400 && (distance.y <= -75 || flick) {
+                    finishPull()
+                } else {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { pull = 0 }
+                }
             } else if canPage && !cancelled {
                 paging.settle(distance: distance.x, velocity: velocity.x, width: availableWidth, store: store, reduceMotion: reduceMotion, cancelled: false)
             } else { paging.cancelDrag(store: store, reduceMotion: reduceMotion) }
         default: break
+        }
+    }
+
+    private func finishPull() {
+        finishingPull = true
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25), completionCriteria: .removed) {
+            pull = pullTravel
+        } completion: {
+            guard finishingPull else { return }
+            guard canChooseDate else { closeCalendar(); return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { openCalendar() }
         }
     }
 
@@ -110,6 +178,8 @@ struct TaskDayNavigator: View {
     }
 
     private func closeCalendar() {
+        finishingPull = false
+        pull = 0
         if paging.calendarSource == calendarTransition { paging.calendarSource = nil }
     }
 
@@ -236,11 +306,11 @@ private struct TaskDayPillInput: UIViewRepresentable {
 
 private struct TaskDayMonthCalendar: View {
     let store: TaskStore
+    let width: CGFloat
     let canChooseDate: Bool
     let choose: (Date) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var grid = TaskDayMonthGrid.Cache()
-    @State private var sheetHeight: CGFloat = 340
     @State private var browsedMonth: Date?
     @State private var offset: CGFloat = 0
     @State private var settling: UUID?
@@ -249,23 +319,6 @@ private struct TaskDayMonthCalendar: View {
     private var month: Date { browsedMonth ?? calendar.dateInterval(of: .month, for: store.displayedDay)?.start ?? store.displayedDay }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                calendarContent(width: geometry.size.width - 32)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 24)
-                    .padding(.bottom, 8)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .presentationDetents([.height(sheetHeight)])
-        .presentationDragIndicator(.visible)
-        .presentationBackgroundInteraction(.disabled)
-        .interactiveDismissDisabled(store.isSaving)
-    }
-
-    private func calendarContent(width: CGFloat) -> some View {
         let activeMonth = month
         let previous = calendar.date(byAdding: .month, value: -1, to: activeMonth)
         let next = calendar.date(byAdding: .month, value: 1, to: activeMonth)
@@ -328,6 +381,9 @@ private struct TaskDayMonthCalendar: View {
         .disabled(!canChooseDate)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planner-month-calendar")
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+        .padding(.bottom, 8)
     }
 
     private func pan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State, width: CGFloat) {
