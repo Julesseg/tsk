@@ -33,12 +33,11 @@ struct TaskWorkspaceFooter: View {
         ZStack(alignment: .bottom) {
             TaskDayNavigator(store: store, paging: paging, availableWidth: geometry.size.width,
                              metrics: metrics, pull: $pull, openPlannerDay: openPlannerDay)
-            if !paging.isCalendarVisible, let controls {
-                controls.buttons(diameter: metrics.diameter)
+                .zIndex(pull > 0 ? 1 : 0)
+            if let controls {
+                controls.buttons(diameter: metrics.diameter, interactive: pull == 0 && !paging.isCalendarVisible)
                     .padding(.horizontal, metrics.margin)
                     .frame(width: metrics.width)
-                    .opacity(max(0, 1 - pull / metrics.diameter))
-                    .allowsHitTesting(pull == 0)
             }
         }
         .frame(maxWidth: .infinity)
@@ -52,40 +51,48 @@ struct TaskWorkspaceControls {
     let workspace: Binding<WorkspaceView>?
     let capture: () -> Void
 
-    func buttons(diameter: CGFloat) -> some View {
+    func buttons(diameter: CGFloat, interactive: Bool) -> some View {
         HStack {
             if let workspace {
-                Menu {
-                    Picker("Workspace", selection: workspace) {
-                        Label("Planner", systemImage: "calendar").tag(WorkspaceView.today)
-                            .accessibilityIdentifier("open-today")
-                        Label("Inbox", systemImage: "tray").tag(WorkspaceView.inbox)
-                            .accessibilityIdentifier("open-inbox")
-                        Label("Projects", systemImage: "folder").tag(WorkspaceView.projects)
-                            .accessibilityIdentifier("open-projects")
+                circle("line.3.horizontal", diameter: diameter) {
+                    if interactive {
+                        Menu {
+                            Picker("Workspace", selection: workspace) {
+                                Label("Planner", systemImage: "calendar").tag(WorkspaceView.today)
+                                    .accessibilityIdentifier("open-today")
+                                Label("Inbox", systemImage: "tray").tag(WorkspaceView.inbox)
+                                    .accessibilityIdentifier("open-inbox")
+                                Label("Projects", systemImage: "folder").tag(WorkspaceView.projects)
+                                    .accessibilityIdentifier("open-projects")
+                            }
+                            .pickerStyle(.inline)
+                        } label: { Color.clear.contentShape(Circle()) }
+                        .menuIndicator(.hidden)
+                        .accessibilityLabel("Workspace menu")
+                        .accessibilityValue(workspace.wrappedValue == .today ? "Planner" : workspace.wrappedValue.title)
+                        .accessibilityIdentifier("workspace-menu")
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    circle("line.3.horizontal", diameter: diameter)
                 }
-                .menuIndicator(.hidden)
-                .accessibilityLabel("Workspace menu")
-                .accessibilityValue(workspace.wrappedValue == .today ? "Planner" : workspace.wrappedValue.title)
-                .accessibilityIdentifier("workspace-menu")
             }
             Spacer()
-            Button(action: capture) { circle("plus", diameter: diameter) }
-                .accessibilityLabel("New task")
-                .accessibilityIdentifier("new-task")
+            circle("plus", diameter: diameter) {
+                if interactive {
+                    Button(action: capture) { Color.clear.contentShape(Circle()) }
+                        .accessibilityLabel("New task")
+                        .accessibilityIdentifier("new-task")
+                }
+            }
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(interactive)
     }
 
-    private func circle(_ symbol: String, diameter: CGFloat) -> some View {
+    private func circle(_ symbol: String, diameter: CGFloat, @ViewBuilder control: () -> some View) -> some View {
         Image(systemName: symbol)
             .font(.title2)
+            .accessibilityHidden(true)
             .frame(width: diameter, height: diameter)
-            .contentShape(Circle())
+            .overlay(content: control)
             .glassEffect(.regular.interactive(), in: Circle())
     }
 }

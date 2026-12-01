@@ -10,7 +10,9 @@ struct TaskDayNavigator: View {
     var openPlannerDay: ((Date) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var calendarHeight: CGFloat = 340
-    @State private var finishingPull = false
+    @State private var sheetCoversPill = false
+    @State private var surfaceFrame = CGRect.zero
+    @State private var releaseFrame = CGRect.zero
     @Namespace private var calendarTransition
 
     private var calendar: Calendar { .autoupdatingCurrent }
@@ -59,17 +61,22 @@ struct TaskDayNavigator: View {
             }
             .clipShape(shape)
             .glassEffect(.regular, in: shape)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { surfaceFrame = $0 }
             .offset(y: bottomTravel * progress)
-            .matchedTransitionSource(id: "date", in: calendarTransition)
+            .opacity(sheetCoversPill ? 0 : 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .overlay(alignment: .bottom) {
                 TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint, canReturnToToday: canReturnToToday,
                                  activate: openCalendar, returnToToday: returnToToday, pan: pan)
                     .frame(width: metrics.pillWidth, height: metrics.diameter)
+                    .allowsHitTesting(!paging.isCalendarVisible && !sheetCoversPill)
+                    .accessibilityHidden(paging.isCalendarVisible || sheetCoversPill)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
             }
-            .sheet(isPresented: presentsCalendar) {
+            .sheet(isPresented: presentsCalendar, onDismiss: {
+                withAnimation(reduceMotion ? nil : .easeIn(duration: 0.14)) { sheetCoversPill = false }
+            }) {
                 GeometryReader { geometry in
                     ScrollView {
                         TaskDayMonthCalendar(store: store, width: geometry.size.width - 32, canChooseDate: canChooseDate, choose: chooseDate)
@@ -77,14 +84,20 @@ struct TaskDayNavigator: View {
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
+                .background {
+                    if !reduceMotion {
+                        CalendarSheetEntrance(source: releaseFrame, cornerRadius: metrics.diameter / 2 + 10)
+                    }
+                }
+                .presentationCornerRadius(metrics.diameter / 2 + 10)
                 .presentationDetents([.height(calendarHeight)])
                 .presentationDragIndicator(.visible)
                 .presentationBackgroundInteraction(.disabled)
                 .interactiveDismissDisabled(store.isSaving)
-                .navigationTransition(.zoom(sourceID: "date", in: calendarTransition))
+                .presentationContentInteraction(.resizes)
                 .onAppear {
                     pull = 0
-                    finishingPull = false
+                    sheetCoversPill = true
                 }
             }
             .onChange(of: store.completionContext) { _, _ in closeCalendar() }
@@ -135,7 +148,7 @@ struct TaskDayNavigator: View {
     }
 
     private func pan(axis: Axis, distance: CGPoint, velocity: CGPoint, state: UIGestureRecognizer.State) {
-        guard !finishingPull else { return }
+        guard !paging.isCalendarVisible && !sheetCoversPill else { return }
         switch state {
         case .began, .changed:
             if axis == .vertical && canChooseDate {
@@ -148,7 +161,7 @@ struct TaskDayNavigator: View {
             if axis == .vertical {
                 let flick = distance.y < -20 && velocity.y < -600
                 if !cancelled && velocity.y < 400 && (distance.y <= -75 || flick) {
-                    finishPull()
+                    openCalendar()
                 } else {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { pull = 0 }
                 }
@@ -159,26 +172,15 @@ struct TaskDayNavigator: View {
         }
     }
 
-    private func finishPull() {
-        finishingPull = true
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25), completionCriteria: .removed) {
-            pull = pullTravel
-        } completion: {
-            guard finishingPull else { return }
-            guard canChooseDate else { closeCalendar(); return }
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { openCalendar() }
-        }
-    }
-
     private func openCalendar() {
         guard canChooseDate else { return }
-        paging.calendarSource = calendarTransition
+        releaseFrame = surfaceFrame
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { paging.calendarSource = calendarTransition }
     }
 
     private func closeCalendar() {
-        finishingPull = false
         pull = 0
         if paging.calendarSource == calendarTransition { paging.calendarSource = nil }
     }
@@ -208,6 +210,58 @@ struct TaskDayNavigator: View {
             openPlannerDay(day)
         } else {
             store.browseDay(day)
+        }
+    }
+}
+
+private struct CalendarSheetEntrance: UIViewControllerRepresentable {
+    let source: CGRect
+    let cornerRadius: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.source = source
+        controller.cornerRadius = cornerRadius
+    }
+
+    final class Controller: UIViewController {
+        var source = CGRect.zero
+        var cornerRadius: CGFloat = 0
+        private var started = false
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            guard !started, !source.isEmpty, let window = view.window else { return }
+            var owner = parent
+            while let controller = owner, controller.presentingViewController == nil { owner = controller.parent }
+            guard let sheet = owner?.presentationController?.presentedView, !sheet.bounds.isEmpty else { return }
+            started = true
+            let target = sheet.convert(sheet.bounds, to: window)
+            let start = CGRect(x: sheet.bounds.midX - source.width / 2, y: sheet.bounds.minY,
+                               width: source.width, height: source.height)
+            let mask = CAShapeLayer()
+            mask.path = UIBezierPath(roundedRect: sheet.bounds, cornerRadius: cornerRadius).cgPath
+            let reveal = CABasicAnimation(keyPath: "path")
+            reveal.fromValue = UIBezierPath(roundedRect: start, cornerRadius: min(cornerRadius, start.height / 2)).cgPath
+            reveal.toValue = mask.path
+            let move = CABasicAnimation(keyPath: "position")
+            move.isAdditive = true
+            move.fromValue = CGPoint(x: source.midX - target.midX, y: source.minY - target.minY)
+            move.toValue = CGPoint.zero
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            CATransaction.setAnimationDuration(0.26)
+            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            let layer = sheet.layer
+            let originalMask = layer.mask
+            CATransaction.setCompletionBlock { [weak layer] in
+                if layer?.mask === mask { layer?.mask = originalMask }
+            }
+            layer.mask = mask
+            mask.add(reveal, forKey: "calendarReveal")
+            layer.add(move, forKey: "calendarSettle")
+            CATransaction.commit()
         }
     }
 }
