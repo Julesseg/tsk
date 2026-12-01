@@ -473,23 +473,24 @@ import XCTest
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: encodedRecords), as: UTF8.self)
         app.launch()
         selectAllTasks(app)
-        let host = try send(try completionURL(id: child))
+        let errorCases = [(UUID().uuidString, "task_not_found"), (deleted, "task_deleted"), ("1", "invalid_input")]
+        let followingURLs = ["tsk://complete?id=" + child] + (try errorCases.map { try completionURL(id: $0.0) })
+        let host = try send(try completionURL(id: child), following: followingURLs)
         let task = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         XCTAssertEqual(task["uuid"] as? String, child)
         XCTAssertEqual(task["status"] as? String, "completed")
         XCTAssertEqual(task["scheduled"] as? String, "2026-11-05T08:30:00Z")
         XCTAssertEqual(task["deadline"] as? String, "2026-11-06T08:00:00Z")
-        host.terminate()
-        _ = try send("tsk://complete?id=" + child)
+        host.buttons["action-fixture-open"].tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.value as? String, "URL occurrence")
         XCTAssertFalse(title.isEnabled)
         XCTAssertEqual(app.buttons["completed-task-row-" + child].value as? String, "Completed")
         capture("Completed occurrence opens in a read-only row", app)
-        for (id, code) in [(UUID().uuidString, "task_not_found"), (deleted, "task_deleted"), ("1", "invalid_input")] {
-            host.terminate()
-            _ = try send(try completionURL(id: id))
+        for (_, code) in errorCases {
+            host.activate()
+            host.buttons["action-fixture-open"].tap()
             let failure = try callback(host)
             XCTAssertEqual(failure["savedLocally"] as? Bool, false)
             XCTAssertEqual((failure["error"] as? [String: Any])?["code"] as? String, code)
@@ -507,9 +508,12 @@ import XCTest
         return try XCTUnwrap(url.url?.absoluteString)
     }
 
-    private func send(_ url: String) throws -> XCUIApplication {
+    private func send(_ url: String, following urls: [String] = []) throws -> XCUIApplication {
         let host = XCUIApplication(bundleIdentifier: "com.julesseguin.tsk.actionfixture")
         host.launchEnvironment["TSK_ACTION_FIXTURE_URL"] = url
+        if !urls.isEmpty {
+            host.launchEnvironment["TSK_ACTION_FIXTURE_FOLLOWING_URLS"] = urls.joined(separator: "\n")
+        }
         host.launch()
         let open = host.buttons["action-fixture-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))

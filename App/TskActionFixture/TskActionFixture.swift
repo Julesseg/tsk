@@ -7,6 +7,8 @@ import UIKit
 
 private struct ActionFixtureView: View {
     @State private var url = ProcessInfo.processInfo.environment["TSK_ACTION_FIXTURE_URL"] ?? "tsk://add?description=Fixture"
+    @State private var followingURLs = ProcessInfo.processInfo.environment["TSK_ACTION_FIXTURE_FOLLOWING_URLS"]?
+        .components(separatedBy: "\n") ?? []
     @State private var callback = "No callback"
     @State private var delivery = "Ready"
 
@@ -19,6 +21,8 @@ private struct ActionFixtureView: View {
                 .accessibilityIdentifier("action-fixture-url")
             Button("Open task URL") {
                 guard let target = URL(string: url) else { delivery = "Invalid URL"; return }
+                callback = "No callback"
+                if !followingURLs.isEmpty { url = followingURLs.removeFirst() }
                 UIApplication.shared.open(target) { accepted in
                     Task { @MainActor in delivery = accepted ? "Delivered" : "Rejected" }
                 }
