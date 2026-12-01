@@ -166,7 +166,7 @@ import XCTest
         app.buttons["close-workspace-settings"].tap()
     }
 
-    func testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure() throws {
+    func testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
@@ -214,11 +214,14 @@ import XCTest
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
         capture("Failed callback delivery reports durable local success", app)
         app.terminate()
-        app.launch()
-        selectAllTasks(app)
-        XCTAssertTrue(app.buttons["task-" + oversizedID].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Find callback B")).count, 1)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Undeliverable callback")).count, 1)
+        let saved = try await storedTasks(app, checkpoint: "failed-delivery")
+        let oversizedTask = try XCTUnwrap(saved[oversizedID])
+        XCTAssertEqual(oversizedTask["description"], "Find callback B")
+        XCTAssertEqual(oversizedTask["status"], "pending")
+        XCTAssertEqual(saved.values.filter { $0["description"] == "Find callback B" }.count, 1)
+        let undeliverable = saved.values.filter { $0["description"] == "Undeliverable callback" }
+        XCTAssertEqual(undeliverable.count, 1)
+        XCTAssertEqual(undeliverable.first?["status"], "pending")
     }
 
     func testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections() throws {
