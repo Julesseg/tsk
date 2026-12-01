@@ -31,14 +31,24 @@ struct TaskNativeDrag: UIViewRepresentable {
         coordinator.eventTargets = eventTargets
         coordinator.updateRows(rows)
         view.resolve = { [weak coordinator, weak scope, weak store] in coordinator?.attach(to: store?.taskDragContext == nil ? nil : scope?.list) }
-        view.resolve?()
+        view.resolveAfterUpdate()
     }
 
-    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.detach() }
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {
+        view.resolve = nil
+        coordinator.detach()
+    }
 
     final class Anchor: UIView {
         var resolve: (() -> Void)?
-        override func didMoveToWindow() { super.didMoveToWindow(); Task { @MainActor [weak self] in self?.resolve?() } }
+        override func didMoveToWindow() { super.didMoveToWindow(); resolveAfterUpdate() }
+
+        func resolveAfterUpdate() {
+            Task { @MainActor [weak self] in
+                guard let self, window != nil else { return }
+                resolve?()
+            }
+        }
     }
 
     final class Coordinator: NSObject, UICollectionViewDragDelegate, UICollectionViewDropDelegate {

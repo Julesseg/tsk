@@ -204,8 +204,8 @@ final class TaskStore {
         endSelectionGesture()
     }
 
-    func scheduleSelection(on day: Date) async -> Bool {
-        guard !isSaving, !isSelectionGestureActive, !isSelectionPressActive, !selectedTaskIDs.isEmpty else { return false }
+    func scheduleSelection(on day: Date, didSchedule: () -> Void) async {
+        guard !isSaving, !isSelectionGestureActive, !isSelectionPressActive, !selectedTaskIDs.isEmpty else { return }
         let ordered = visibleTasks.filter { selectedTaskIDs.contains($0.id) }.map(\.id)
         let remaining = selectedTaskIDs.subtracting(ordered).sorted { $0.uuidString < $1.uuidString }
         let generation = taskSelectionGeneration
@@ -213,12 +213,13 @@ final class TaskStore {
         defer { isSaving = false }
         do {
             _ = try await manager.schedule(ids: ordered + remaining, change: .intent(.init(date: day, hasTime: false)))
-            if generation == taskSelectionGeneration { endTaskSelection() }
+            if generation == taskSelectionGeneration {
+                didSchedule()
+                endTaskSelection()
+            }
             await reload()
-            return true
         } catch {
             self.error = error.localizedDescription
-            return false
         }
     }
 

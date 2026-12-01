@@ -16,8 +16,7 @@ import XCTest
         _ = try send("tsk://find?description=Navigation%20task&status=unfinished")
         XCTAssertTrue(app.navigationBars["Find Tasks"].waitForExistence(timeout: 15))
         capture("Find results before Open Task navigation", app)
-        let host = try send("tsk://open-task?id=" + id)
-        defer { host.terminate(); app.terminate() }
+        _ = try send("tsk://open-task?id=" + id)
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         XCTAssertEqual(title.value as? String, "Navigation task")
@@ -48,7 +47,7 @@ import XCTest
         XCTAssertFalse(app.buttons["back-from-task-action"].exists)
     }
 
-    func testInstalledOpenViewURLsReachPlannerInboxAndExactProjects() throws {
+    func testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft() throws {
         let app = fixture()
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 15))
@@ -60,21 +59,6 @@ import XCTest
             app.buttons["back-from-task-action"].tap()
             XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 10))
         }
-        openWorkspaceView("Projects", app: app)
-        app.buttons["project-Work.Travel"].tap()
-        XCTAssertTrue(app.navigationBars["Work.Travel"].waitForExistence(timeout: 10))
-        _ = try send("tsk://open-view?view=done")
-        XCTAssertTrue(app.navigationBars["Done"].waitForExistence(timeout: 15))
-        app.buttons["back-from-task-action"].tap()
-        XCTAssertTrue(app.navigationBars["Work.Travel"].waitForExistence(timeout: 10))
-        XCTAssertTrue(taskRow(named: "Navigation task", app: app).exists)
-        capture("Back restores originating project breadcrumb", app)
-        app.terminate()
-    }
-
-    func testNavigationCallbacksReportActualDraftFailureAndSuccessfulDestination() throws {
-        let app = fixture()
-        app.launch()
         openWorkspaceView("Projects", app: app)
         tapTaskControl(app.buttons["project-Work.Travel"], app: app)
         let project = app.navigationBars["Work.Travel"]
@@ -108,8 +92,6 @@ import XCTest
         app.buttons["back-from-task-action"].tap()
         XCTAssertTrue(project.waitForExistence(timeout: 10))
         XCTAssertTrue(taskRow(named: "Saved before Open View", app: app).waitForExistence(timeout: 10))
-        host.terminate()
-        app.terminate()
     }
 
     private func fixture() -> XCUIApplication {

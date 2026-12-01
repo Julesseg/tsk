@@ -57,8 +57,9 @@ The default triage labels are `needs-triage`, `needs-info`, `ready-for-agent`,
 `ready-for-human`, and `wontfix`. Domain documentation uses a root `GLOSSARY.md`
 and `docs/adr/`, created when terms or architecture decisions need recording.
 
-CI runs Core tests and XCUITest smoke coverage on pull requests, with full UI
-coverage nightly or by explicit request. Installable builds publish automatically
+Every pull request runs the Core, Native and controller tests plus the full
+iPhone XCUITest suite. Code pushes to `main` and manual dispatch run the same
+coverage. Documentation-only pushes to `main` use lightweight checks. Installable builds publish automatically
 for every PR. Signing, TestFlight, and installable PR builds need their own
 configuration; see [template setup](docs/template-setup.md) and
 [release pipeline docs](ci/README.md).

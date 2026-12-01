@@ -153,7 +153,7 @@ struct TaskDayNavigator: View {
         if store.isSelectingTasks {
             guard date >= today else { return }
             Task {
-                if await store.scheduleSelection(on: date) { setExpanded(false) }
+                await store.scheduleSelection(on: date) { setExpanded(false) }
             }
         } else {
             setExpanded(false)

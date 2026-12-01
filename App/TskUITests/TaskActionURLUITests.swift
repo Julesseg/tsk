@@ -8,9 +8,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Callback café & +", extra: []))
-        defer { host.terminate() }
         let success = try callback(host)
         XCTAssertEqual(success["savedLocally"] as? Bool, true)
         let task = try XCTUnwrap(success["task"] as? [String: Any])
@@ -48,13 +46,11 @@ import XCTest
         app.launchEnvironment["TSK_TEST_INTENT_DESCRIPTION"] = "Before URL draft"
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         taskRow(named: "Before URL draft", app: app).tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         replaceTaskText(title, with: "Saved before URL", app: app)
         let host = try send("tsk://add?description=After%20valid%20draft")
-        defer { host.terminate() }
         XCTAssertTrue(taskRow(named: "After valid draft", app: app).waitForExistence(timeout: 15))
         XCTAssertFalse(title.exists)
         XCTAssertFalse(app.buttons["task-url-back"].exists)
@@ -121,42 +117,12 @@ import XCTest
         XCTAssertTrue(taskRow(named: "After capture", app: app).waitForExistence(timeout: 10))
     }
 
-    func testOversizedResultAndFailedDeliveryKeepExactlyOneDurableTaskPerAdd() throws {
-        let app = taskTestApplication()
-        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
-        app.launch()
-        selectAllTasks(app)
-        defer { app.terminate() }
-        let url = try actionURL(description: "Oversized callback", extra: [URLQueryItem(name: "project", value: String(repeating: "é", count: 2000))])
-        let host = try send(url)
-        defer { host.terminate() }
-        let result = try callback(host)
-        XCTAssertEqual(result["savedLocally"] as? Bool, true)
-        let error = try XCTUnwrap(result["error"] as? [String: Any])
-        XCTAssertEqual(error["code"] as? String, "result_too_large")
-        let id = try XCTUnwrap(result["uuid"] as? String)
-        host.terminate()
-        _ = try send("tsk://add?description=Undeliverable%20callback&x-success=tsk-unregistered-fixture%3A%2F%2Fdone")
-        XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
-        capture("Failed callback delivery reports durable local success", app)
-        app.alerts.buttons["OK"].tap()
-        app.terminate()
-        app.launch()
-        selectAllTasks(app)
-        XCTAssertTrue(app.buttons["task-" + id].waitForExistence(timeout: 15))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Oversized callback")).count, 1)
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "task-", "Undeliverable callback")).count, 1)
-    }
-
     func testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace() throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send("tsk://add?description=Find%20TRAIN&project=Travel&tags=rail&tags=trip&priority=H&scheduled=2026-11-05T08:30:00Z&deadline=2026-11-06T08:30:00Z")
-        defer { host.terminate() }
         XCTAssertTrue(taskRow(named: "Find TRAIN", app: app).waitForExistence(timeout: 20))
         host.terminate()
         _ = try send("tsk://add?description=Find%20child&project=Travel.Rail&tags=rail&tags=trip&priority=H")
@@ -200,20 +166,21 @@ import XCTest
         app.buttons["close-workspace-settings"].tap()
     }
 
-    func testSystemFindCallbackReturnsRichPagesEmptyListsAndExplicitOversizeFailure() throws {
+    func testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Find callback A", extra: [URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "rail")]))
-        defer { host.terminate() }
         let created = try callback(host)
         let first = try XCTUnwrap(created["task"] as? [String: Any])
         let firstID = try XCTUnwrap(first["uuid"] as? String)
         host.terminate()
         _ = try send(try actionURL(description: "Find callback B", extra: [URLQueryItem(name: "project", value: String(repeating: "é", count: 2000))]))
-        _ = try callback(host)
+        let oversizedAdd = try callback(host)
+        XCTAssertEqual(oversizedAdd["savedLocally"] as? Bool, true)
+        XCTAssertEqual((oversizedAdd["error"] as? [String: Any])?["code"] as? String, "result_too_large")
+        let oversizedID = try XCTUnwrap(oversizedAdd["uuid"] as? String)
         func findURL(_ query: [URLQueryItem]) throws -> String {
             var url = URLComponents(string: "tsk://find")!
             url.queryItems = query + [URLQueryItem(name: "x-success", value: "tsk-action-fixture://done?token=a%2Bb&token=second")]
@@ -241,6 +208,20 @@ import XCTest
         XCTAssertEqual((oversized["error"] as? [String: Any])?["code"] as? String, "result_too_large")
         XCTAssertNil(oversized["tasks"])
         capture("Find callback explicitly rejects an oversized result without truncation", host)
+        host.terminate()
+        _ = try send("tsk://add?description=Undeliverable%20callback&x-success=tsk-unregistered-fixture%3A%2F%2Fdone")
+        XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
+        capture("Failed callback delivery reports durable local success", app)
+        app.terminate()
+        let saved = try await storedTasks(app, checkpoint: "failed-delivery")
+        let oversizedTask = try XCTUnwrap(saved[oversizedID])
+        XCTAssertEqual(oversizedTask["description"], "Find callback B")
+        XCTAssertEqual(oversizedTask["status"], "pending")
+        XCTAssertEqual(saved.values.filter { $0["description"] == "Find callback B" }.count, 1)
+        let undeliverable = saved.values.filter { $0["description"] == "Undeliverable callback" }
+        XCTAssertEqual(undeliverable.count, 1)
+        XCTAssertEqual(undeliverable.first?["status"], "pending")
     }
 
     func testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections() throws {
@@ -248,9 +229,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Modify original", extra: []))
-        defer { host.terminate() }
         let created = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         let id = try XCTUnwrap(created["uuid"] as? String)
         func modify(_ items: [URLQueryItem]) throws -> [String: Any] {
@@ -299,7 +278,6 @@ import XCTest
         app.launchEnvironment["TSK_TEST_INTENT_DESCRIPTION"] = "Before Modify"
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let row = taskRow(named: "Before Modify", app: app)
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         let id = try XCTUnwrap(UUID(uuidString: String(row.identifier.dropFirst(5)))).uuidString
@@ -308,7 +286,6 @@ import XCTest
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         replaceTaskText(title, with: "Draft saved before Modify", app: app)
         let host = try send("tsk://modify?id=\(id)&scheduled=2026-11-05T08:30:30Z&deadline=2026-11-06T09:45:00Z")
-        defer { host.terminate() }
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.value as? String, "Draft saved before Modify")
         XCTAssertTrue(app.buttons["row-scheduled"].exists && app.buttons["row-deadline"].exists)
@@ -335,9 +312,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Delete callback", extra: [URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "trip")]))
-        defer { host.terminate() }
         let created = try callback(host)
         let task = try XCTUnwrap(created["task"] as? [String: Any])
         let id = try XCTUnwrap(task["uuid"] as? String)
@@ -384,9 +359,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Delete after draft", extra: []))
-        defer { host.terminate() }
         let created = try callback(host)
         let id = try XCTUnwrap((created["task"] as? [String: Any])?["uuid"] as? String)
         host.terminate()
@@ -415,18 +388,16 @@ import XCTest
         XCTAssertTrue(app.alerts.staticTexts["This task is no longer available."].exists)
     }
 
-    func testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts() throws {
+    func testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
         let host = try send(try actionURL(description: "Complete URL train", extra: [
             URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "trip"),
             URLQueryItem(name: "priority", value: "H"), URLQueryItem(name: "scheduled", value: "2026-11-05T08:30:00Z"),
             URLQueryItem(name: "deadline", value: "2026-11-06T08:00:00Z")
         ]))
-        defer { host.terminate() }
         let added = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         let id = try XCTUnwrap(added["uuid"] as? String)
         host.terminate()
@@ -484,11 +455,10 @@ import XCTest
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
         app.alerts.buttons["OK"].tap()
-        app.terminate()
-        app.launch()
-        selectDoneTasks(app)
-        XCTAssertTrue(app.buttons["task-" + id].waitForExistence(timeout: 15))
-        XCTAssertTrue(taskRow(named: "Saved before repeated completion", app: app).exists)
+        let saved = try await storedTasks(app, checkpoint: "repeated-completion")
+        let task = try XCTUnwrap(saved[id])
+        XCTAssertEqual(task["status"], "completed")
+        XCTAssertEqual(task["description"], "Saved before repeated completion")
     }
 
     func testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors() throws {
@@ -506,25 +476,24 @@ import XCTest
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: encodedRecords), as: UTF8.self)
         app.launch()
         selectAllTasks(app)
-        defer { app.terminate() }
-        let host = try send(try completionURL(id: child))
-        defer { host.terminate() }
+        let errorCases = [(UUID().uuidString, "task_not_found"), (deleted, "task_deleted"), ("1", "invalid_input")]
+        let followingURLs = ["tsk://complete?id=" + child] + (try errorCases.map { try completionURL(id: $0.0) })
+        let host = try send(try completionURL(id: child), following: followingURLs)
         let task = try XCTUnwrap(try callback(host)["task"] as? [String: Any])
         XCTAssertEqual(task["uuid"] as? String, child)
         XCTAssertEqual(task["status"] as? String, "completed")
         XCTAssertEqual(task["scheduled"] as? String, "2026-11-05T08:30:00Z")
         XCTAssertEqual(task["deadline"] as? String, "2026-11-06T08:00:00Z")
-        host.terminate()
-        _ = try send("tsk://complete?id=" + child)
+        host.buttons["action-fixture-open"].tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.value as? String, "URL occurrence")
         XCTAssertFalse(title.isEnabled)
         XCTAssertEqual(app.buttons["completed-task-row-" + child].value as? String, "Completed")
         capture("Completed occurrence opens in a read-only row", app)
-        for (id, code) in [(UUID().uuidString, "task_not_found"), (deleted, "task_deleted"), ("1", "invalid_input")] {
-            host.terminate()
-            _ = try send(try completionURL(id: id))
+        for (_, code) in errorCases {
+            host.activate()
+            host.buttons["action-fixture-open"].tap()
             let failure = try callback(host)
             XCTAssertEqual(failure["savedLocally"] as? Bool, false)
             XCTAssertEqual((failure["error"] as? [String: Any])?["code"] as? String, code)
@@ -542,9 +511,12 @@ import XCTest
         return try XCTUnwrap(url.url?.absoluteString)
     }
 
-    private func send(_ url: String) throws -> XCUIApplication {
+    private func send(_ url: String, following urls: [String] = []) throws -> XCUIApplication {
         let host = XCUIApplication(bundleIdentifier: "com.julesseguin.tsk.actionfixture")
         host.launchEnvironment["TSK_ACTION_FIXTURE_URL"] = url
+        if !urls.isEmpty {
+            host.launchEnvironment["TSK_ACTION_FIXTURE_FOLLOWING_URLS"] = urls.joined(separator: "\n")
+        }
         host.launch()
         let open = host.buttons["action-fixture-open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
@@ -559,9 +531,9 @@ import XCTest
     }
 
     private func callback(_ host: XCUIApplication) throws -> [String: Any] {
-        let output = host.staticTexts["action-fixture-callback"]
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in output.exists && output.label != "No callback" }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed)
+        let output = host.staticTexts.matching(identifier: "action-fixture-callback")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "tsk-action-fixture://")).firstMatch
+        XCTAssertTrue(output.waitForExistence(timeout: 20), "Expected the fixture to receive a callback URL")
         let url = try XCTUnwrap(URLComponents(string: output.label))
         XCTAssertEqual(url.queryItems?.filter { $0.name == "token" }.map(\.value), ["a+b", "second"])
         let result = try XCTUnwrap(url.queryItems?.first { $0.name == "result" }?.value)

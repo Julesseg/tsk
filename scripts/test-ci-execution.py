@@ -42,7 +42,7 @@ class ExecutionTests(unittest.TestCase):
             recorder = 'import json, os, sys; from pathlib import Path; Path(os.environ["WORKER_ARGUMENTS"]).write_text(json.dumps(sys.argv[1:]))\n'
             (scripts / 'record-arguments.py').write_text(recorder)
             (scripts / 'run-ui-tests.sh').write_text('exec python3 ../scripts/record-arguments.py "$@"\n')
-            for suite, partition in [('full', 'workspace'), ('smoke', 'all'), ('full', 'row-editing')]:
+            for suite, partition in [('full', 'workspace'), ('full', 'planner'), ('smoke', 'all'), ('full', 'row-editing')]:
                 with self.subTest(suite=suite, partition=partition):
                     receipt = root / 'arguments.json'
                     receipt.unlink(missing_ok=True)
@@ -53,15 +53,14 @@ class ExecutionTests(unittest.TestCase):
                     self.assertEqual(arguments[:2], ['owned', '--skip-build'])
                     self.assertEqual([value for value in arguments if value.startswith('-only-testing:')], plan.selection.selection(suite, 'iPhone', partition))
 
-    def test_plans_keep_two_iphone_full_workers_and_one_smoke_worker(self):
+    def test_plans_keep_three_iphone_full_workers_and_one_smoke_worker(self):
         full = plan.plan('full')
         self.assertEqual(full['families'], ['iPhone'])
-        self.assertEqual(len(full['matrix']['include']), 2)
-        self.assertEqual(full['matrix']['include'], [dict(family='iPhone', partition='workspace'), dict(family='iPhone', partition='row-editing')])
+        self.assertEqual(len(full['matrix']['include']), 3)
+        self.assertEqual(full['matrix']['include'], [dict(family='iPhone', partition='workspace'), dict(family='iPhone', partition='planner'), dict(family='iPhone', partition='row-editing')])
         smoke = plan.plan('smoke')
         self.assertEqual(smoke['families'], ['iPhone'])
         self.assertEqual(len(smoke['matrix']['include']), 1)
-        self.assertEqual(plan.plan('diagnostic')['families'], ['iPhone'])
         plan.validate_source('frozen', 'frozen')
         plan.validate_source(None, 'current')
         with self.assertRaisesRegex(ValueError, 'Branch moved'):
@@ -232,6 +231,13 @@ class ExecutionTests(unittest.TestCase):
     def test_result_summary_uses_completed_method_durations(self):
         methods = summary.test_methods([dict(name='suite', children=[dict(nodeType='Test Case', name='edit', nodeIdentifier='Row/edit', durationInSeconds=42, result='Failed')])])
         self.assertEqual(methods, [dict(name='Row/edit', seconds=42, result='Failed')])
+
+    def test_exact_coverage_rejects_missing_extra_repeated_and_skipped_methods(self):
+        passed = dict(name='Row/save()', result='Passed')
+        expected = {'Row/save', 'Row/reopen'}
+        self.assertEqual(summary.coverage_errors(expected, [passed, dict(name='Row/reopen()', result='Passed')]), [])
+        self.assertEqual(summary.coverage_errors(expected, [passed, passed, dict(name='Other/read()', result='Skipped')]),
+                         ['Missing: Row/reopen', 'Unexpected: Other/read', 'Repeated: Row/save', 'Did not pass: Other/read()'])
 
     def test_failure_timing_spans_share_and_main_without_hiding_the_first_failure(self):
         share = dict(finishedUTC='2026-10-31T00:02:00+00:00', events=[dict(event='xcodebuild-start', receivedUTC='2026-10-31T00:00:00+00:00'), dict(event='first-test-failure', receivedUTC='2026-10-31T00:01:00+00:00', method='Share/edit')])

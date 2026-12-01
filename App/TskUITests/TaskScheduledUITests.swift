@@ -5,7 +5,6 @@ final class TaskScheduledUITests: XCTestCase {
     private let taskID = "A6400000-0000-0000-0000-000000000001"
 
     override func setUpWithError() throws { continueAfterFailure = false }
-    override func tearDownWithError() throws { XCUIApplication().terminate() }
 
     func testNativeDraggingSavesLastCrossedIntentAndManualOrder() throws {
         let app = taskTestApplication()
@@ -35,7 +34,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertTrue(fallback.waitForExistence(timeout: 10))
         XCTAssertLessThan(fallback.frame.midY, untimed.frame.midY)
         capture("Day rows before native drag", app: app)
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: fallback.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(moving, to: fallback, verticalFraction: 0.1, app: app)
         assertDragProof(app, lastCrossed: ids[4])
         moving.tap()
         XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
@@ -48,7 +47,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertTrue(event.exists)
         XCTAssertLessThan(event.frame.maxY, app.buttons["task-" + ids[3]].frame.minY)
         XCTAssertLessThan(event.frame.maxY, fallback.frame.minY)
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: event.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(moving, to: event, verticalFraction: 0.5, app: app)
         assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)))
         moving.tap()
         XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
@@ -56,7 +55,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
         closeTaskRow(app)
         capture("Timed event drop on the Calendar strip saves its complete start", app: app)
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: untimed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(moving, to: untimed, verticalFraction: 0.1, app: app)
         assertDragProof(app, lastCrossed: ids[2])
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
         capture("Upward crossing saves untimed intent before the neighbor", app: app)
@@ -78,7 +77,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertTrue(moving.waitForExistence(timeout: 10))
         capture("Project rows before order-only drag", app: app)
         let projectLast = app.buttons["task-" + ids[4]]
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: projectLast.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(moving, to: projectLast, verticalFraction: 0.9, app: app)
         assertDragProof(app, lastCrossed: ids[4])
         XCTAssertGreaterThan(moving.frame.midY, projectLast.frame.midY)
         moving.tap()
@@ -93,7 +92,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
         let carried = app.buttons["task-" + ids[0]]
         capture("Selected project block before native lift", app: app)
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: carried.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(untimed, to: carried, verticalFraction: 0.9, app: app)
         assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[2], ids[1]])
         XCTAssertLessThan(untimed.frame.midY, moving.frame.midY)
         XCTAssertLessThan(carried.frame.midY, untimed.frame.midY)
@@ -117,13 +116,13 @@ final class TaskScheduledUITests: XCTestCase {
         pill.swipeLeft()
         XCTAssertEqual(pill.value as? String, originalDay)
         capture("Selected day block before native lift", app: app)
-        untimed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: fallback.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(untimed, to: fallback, verticalFraction: 0.1, app: app)
         assertDragProof(app, lastCrossed: ids[4], draggedIDs: [ids[1], ids[2]])
         XCTAssertLessThan(fallback.frame.midY, moving.frame.midY)
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
         capture("Native selected block inherits last timed crossing", app: app)
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: carried.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .slow, thenHoldForDuration: 1)
+        drag(moving, to: carried, verticalFraction: 0.1, app: app)
         assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[1], ids[2]])
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
         XCTAssertLessThan(untimed.frame.midY, carried.frame.midY)
@@ -217,6 +216,15 @@ final class TaskScheduledUITests: XCTestCase {
         assertTodayTaskList(app)
     }
 
+    private func drag(_ source: XCUIElement, to destination: XCUIElement, verticalFraction: CGFloat, app: XCUIApplication) {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = source.frame
+        let to = destination.frame
+        let start = origin.withOffset(CGVector(dx: from.midX, dy: from.midY))
+        let end = origin.withOffset(CGVector(dx: to.midX, dy: to.minY + to.height * verticalFraction))
+        start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 100, thenHoldForDuration: 1)
+    }
+
     private func assertDragProof(_ app: XCUIApplication, lastCrossed: String, draggedIDs: [String]? = nil) {
         let list = app.collectionViews["task-list"]
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -249,6 +257,8 @@ final class TaskScheduledUITests: XCTestCase {
         capture("Persistent date pill with a full Today list", app: app)
         let originalDay = try XCTUnwrap(pill.value as? String)
         let tomorrowDay = Calendar.current.date(byAdding: .day, value: 1, to: Date(timeIntervalSince1970: Double(originalDay)!))!
+        let tomorrowButton = app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"]
+        let originalDayButton = app.buttons["planner-date-\(originalDay)"]
         touchScheduledSlot(taskID, app: app)
         XCTAssertTrue(app.buttons["cancel-task-selection"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "1 selected")
@@ -261,7 +271,7 @@ final class TaskScheduledUITests: XCTestCase {
         pill.tap()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5))
         capture("Selected task uses the expanded month calendar", app: app)
-        tapTaskControl(app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"], app: app)
+        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["task-selection-apply"].exists, "Date tap saves immediately and clears selection")
         XCTAssertTrue(todayRow.waitForNonExistence(timeout: 10), "Scheduled work leaves its old day")
@@ -269,7 +279,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Undo"].exists)
         capture("Immediate scheduling clears selection and removes the source row", app: app)
         pill.tap()
-        tapTaskControl(app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"], app: app)
+        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
         XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
         todayRow.tap()
         XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
@@ -278,11 +288,11 @@ final class TaskScheduledUITests: XCTestCase {
         closeTaskRow(app)
         touchScheduledSlot(taskID, app: app)
         pill.tap()
-        app.buttons["planner-date-\(originalDay)"].tap()
+        pressTaskControl(originalDayButton, forDuration: 0.15, app: app)
         XCTAssertTrue(todayRow.waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["task-selection-apply"].exists)
         pill.tap()
-        app.buttons["planner-date-\(originalDay)"].tap()
+        pressTaskControl(originalDayButton, forDuration: 0.15, app: app)
         XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
         pill.swipeLeft()
         let tomorrowRow = app.buttons["task-A6400000-0000-0000-0000-000000000003"]
@@ -303,7 +313,7 @@ final class TaskScheduledUITests: XCTestCase {
         pill.tap()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5))
         capture("Expanded month calendar", app: app)
-        tapTaskControl(app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"], app: app)
+        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
         XCTAssertTrue(tomorrowRow.waitForExistence(timeout: 10))
         XCTAssertFalse(app.otherElements["planner-month-calendar"].exists)
         let future = tomorrowRow
@@ -320,7 +330,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertEqual(app.buttons["row-scheduled"].value as? String, untimed(Date(timeIntervalSince1970: Double(originalDay)!)))
         openTaskRowParameter("scheduled", app: app)
         XCTAssertTrue(app.datePickers["scheduled-picker"].waitForExistence(timeout: 5))
-        setScheduledTime(true, app: app)
+        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
         let picker = app.datePickers["scheduled-picker"]
         let toggle = app.switches["scheduled-has-time"].firstMatch
         let timeControl = app.datePickers["scheduled-time-picker"]
@@ -344,7 +354,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertTrue(midnightRow.waitForExistence(timeout: 10))
         midnightRow.tap()
         openTaskRowParameter("scheduled", app: app)
-        setScheduledTime(true, app: app)
+        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
         capture("Explicit midnight selected in the inline editor", app: app)
         app.buttons["close-row-parameter"].tap()
         closeTaskRow(app)
@@ -375,7 +385,7 @@ final class TaskScheduledUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
         pill.tap()
-        tapTaskControl(app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"], app: app)
+        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
@@ -394,19 +404,6 @@ final class TaskScheduledUITests: XCTestCase {
         openTaskRowParameter("scheduled", app: app)
         XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
         capture("Untimed capture survives relaunch", app: app)
-        app.terminate()
-    }
-
-    private func setScheduledTime(_ enabled: Bool, app: XCUIApplication) {
-        let toggle = app.switches["scheduled-has-time"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        if (toggle.value as? String == "1") != enabled {
-            let thumbs = toggle.switches.allElementsBoundByAccessibilityElement
-            XCTAssertLessThanOrEqual(thumbs.count, 1)
-            (thumbs.first ?? toggle).tap()
-        }
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
     }
 
     private func capture(_ name: String, app: XCUIApplication) {

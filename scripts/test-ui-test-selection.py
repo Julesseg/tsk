@@ -24,45 +24,28 @@ class SelectionTests(unittest.TestCase):
         })
         self.assertTrue(all(item.count("/") == 2 for item in filters))
 
-    def test_nightly_and_on_demand_classify_every_method_once(self):
-        nightly = selection.selected_methods(selection.selection("full", "iPhone"))
-        diagnostic = selection.selected_methods(selection.selection("diagnostic", "iPhone"))
-        self.assertEqual(len(nightly), 22)
-        self.assertEqual(len(diagnostic), 26)
-        self.assertFalse(nightly & diagnostic)
-        self.assertEqual({method for method in nightly if "/TaskNavigationUITests/" in method}, {
-            "TskUITests/TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity",
-            "TskUITests/TaskNavigationUITests/testInstalledOpenViewURLsReachPlannerInboxAndExactProjects",
-            "TskUITests/TaskNavigationUITests/testNavigationCallbacksReportActualDraftFailureAndSuccessfulDestination",
-        })
-        self.assertEqual(nightly | diagnostic, selection.test_methods())
-        self.assertLess(selection.selected_methods(selection.selection("smoke", "iPhone")), nightly)
-        self.assertIn("TskUITests/TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask", nightly)
-        self.assertIn("TskUITests/TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections", nightly)
-        self.assertIn("TskUITests/TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft", nightly)
-        self.assertIn("TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary", diagnostic)
+    def test_full_covers_every_journey_except_the_two_local_measurements(self):
+        full = selection.selected_methods(selection.selection("full", "iPhone"))
+        probes = {
+            "TskUITests/TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals",
+            "TskUITests/TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal",
+        }
+        self.assertEqual(full, selection.test_methods() - probes)
+        self.assertEqual(len(full), 34)
         for suite in selection.SUITES:
-            filters = selection.selection(suite, "iPhone")
-            self.assertTrue(all(item.count("/") == 2 for item in filters))
-            self.assertTrue(selection.selected_methods(filters) <= nightly | diagnostic)
-            with self.subTest(suite=suite), self.assertRaisesRegex(ValueError, "Only iPhone"):
+            with self.assertRaisesRegex(ValueError, "Only iPhone"):
                 selection.selection(suite, "iPad")
         with self.assertRaisesRegex(ValueError, "Unknown UI suite"):
-            selection.selection("missing", "iPhone")
+            selection.selection("diagnostic", "iPhone")
 
-    def test_new_and_multiply_registered_methods_require_a_cadence_decision(self):
+    def test_unregistered_or_duplicate_methods_fail_selection(self):
         available = selection.test_methods()
         with patch.object(selection, "test_methods", return_value=available | {"TskUITests/NewTests/testNew"}):
             with self.assertRaisesRegex(ValueError, "explicit cadence.*NewTests/testNew"):
                 selection.selection("full", "iPhone")
-        for name, value in (("NIGHTLY", selection.NIGHTLY + (selection.NIGHTLY[0],)),
-                            ("ON_DEMAND", selection.ON_DEMAND + (selection.NIGHTLY[0],))):
-            with patch.object(selection, name, value):
-                with self.assertRaisesRegex(ValueError, "exactly one cadence"):
-                    selection.selection("full", "iPhone")
-        with patch.object(selection, "PHONE_SMOKE", selection.PHONE_SMOKE + (selection.ON_DEMAND[0],)):
-            with self.assertRaisesRegex(ValueError, "subset of nightly"):
-                selection.selection("smoke", "iPhone")
+        with patch.object(selection, "LOCAL_PROBES", selection.LOCAL_PROBES + (selection.FULL[0],)):
+            with self.assertRaisesRegex(ValueError, "exactly one cadence"):
+                selection.selection("full", "iPhone")
 
     def test_discovery_includes_inline_actor_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -82,31 +65,16 @@ class SelectionTests(unittest.TestCase):
                     "TskUITests/ActorTests/testPlain",
                 })
 
-    def test_shards_cover_nightly_once(self):
-        nightly = selection.selected_methods(selection.selection("full", "iPhone"))
-        groups = {name: selection.selection("full", "iPhone", name) for name in ("workspace", "row-editing")}
-        workspace = selection.selected_methods(groups["workspace"])
-        rows = selection.selected_methods(groups["row-editing"])
-        self.assertEqual(workspace | rows, nightly)
-        self.assertFalse(workspace & rows)
-        self.assertEqual((len(workspace), len(rows)), (14, 8))
-        self.assertFalse(any("/TaskRowEditingUITests/" in case for case in workspace))
-        result = subprocess.run(["python3", str(ROOT / "scripts/ui-test-selection.py"), "select", "full", "iPhone", "--partition", "row-editing"], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(selection.selected_methods(result.stdout.splitlines()), rows)
-
-    def test_focused_suites_keep_touch_annotation_and_original_menu_contracts(self):
-        menu = selection.selected_methods(selection.selection("menu", "iPhone"))
-        self.assertEqual(menu, {
-            "TskUITests/TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal",
-            "TskUITests/TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard",
-            "TskUITests/TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen",
-            "TskUITests/TaskAnnotationUITests/testAddValidateEditAndReopenTimestampedAnnotations",
-        })
-        text = selection.selection("text", "iPhone")
-        self.assertEqual(len(selection.selected_methods(text)), 1)
-        regression = selection.selection("regression", "iPhone")
-        self.assertEqual(len(selection.selected_methods(regression)), 3)
+    def test_shards_cover_full_once(self):
+        full = selection.selected_methods(selection.selection("full", "iPhone"))
+        seen = set()
+        for partition, count in (("workspace", 12), ("planner", 11), ("row-editing", 11)):
+            result = subprocess.run(["python3", str(ROOT / "scripts/ui-test-selection.py"), "select", "full", "iPhone", "--partition", partition], capture_output=True, text=True, check=True)
+            selected = selection.selected_methods(result.stdout.splitlines())
+            self.assertEqual(len(selected), count)
+            self.assertTrue(seen.isdisjoint(selected))
+            seen.update(selected)
+        self.assertEqual(seen, full)
 
     def test_renamed_and_unknown_selectors_fail_instead_of_disappearing(self):
         with patch.object(selection, "test_methods", return_value=set()):

@@ -1,20 +1,12 @@
 name: CI
-run-name: CI · ${{ inputs.diagnostic_only && 'diagnostic' || github.event_name == 'schedule' && 'full' || inputs.ui_suite || 'smoke' }} · ${{ inputs.reason || github.event_name }}
+run-name: CI · full · ${{ inputs.reason || github.event_name }}
 
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
-      ui_suite:
-        description: UI coverage to run
-        type: choice
-        options: [smoke, full, text, regression, menu]
-        required: true
-        default: smoke
       reason:
         description: Why this coverage is needed
         type: string
@@ -24,11 +16,6 @@ on:
         description: Frozen source SHA supplied by the dispatch helper
         type: string
         required: false
-      diagnostic_only:
-        description: Run only the existing diagnostic iPhone lane
-        type: boolean
-        required: false
-        default: false
 
 # The one project-specific value in this workflow. Must match the name of the
 # Xcode project/scheme on disk (App/<APP_NAME>.xcodeproj) — scripts/rename.sh
@@ -37,7 +24,7 @@ env:
   APP_NAME: Tsk
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && contains(fromJSON('["text","regression","menu"]'), inputs.ui_suite) && format('ci-{0}-{1}', inputs.ui_suite, github.ref) || github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}-{1}', inputs.diagnostic_only && 'diagnostic' || inputs.ui_suite, github.ref) || github.event_name == 'schedule' && format('ci-scheduled-{0}', github.ref) || format('ci-{0}', github.ref) }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
@@ -60,9 +47,8 @@ jobs:
       - name: Plan UI coverage and fixture requirements
         id: plan
         env:
-          UI_SUITE: ${{ inputs.diagnostic_only && 'diagnostic' || github.event_name == 'schedule' && 'full' || inputs.ui_suite || 'smoke' }}
           EXPECTED_SOURCE_SHA: ${{ inputs.expected_sha }}
-        run: python3 scripts/plan-ui-tests.py "$UI_SUITE"
+        run: python3 scripts/plan-ui-tests.py full
       - name: Verify test routing
         run: |
           python3 scripts/test-ci-test-routing.py
@@ -75,13 +61,13 @@ jobs:
           python3 scripts/test-ui-shard-checks.py
           python3 scripts/test-ci-execution.py
           python3 scripts/test-native-test-selection.py
-      - name: Classify changed paths
+      - name: Decide whether to run tests
         id: route
         run: python3 scripts/ci-test-routing.py
 
   core-tests:
     needs: changes
-    if: ${{ needs.changes.outputs.run_tests == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.diagnostic_only) }}
+    if: ${{ needs.changes.outputs.run_tests == 'true' }}
     name: Core · swift test (Linux)
     runs-on: ubuntu-24.04
     container: swift:6.0.3
@@ -100,7 +86,7 @@ jobs:
 
   native-tests:
     needs: changes
-    if: ${{ needs.changes.outputs.run_tests == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.diagnostic_only) }}
+    if: ${{ needs.changes.outputs.run_tests == 'true' }}
     name: TaskChampion · persistent replica (Linux)
     runs-on: ubuntu-24.04
     container: swift:6.0.3
@@ -165,8 +151,6 @@ jobs:
     name: App · Shared UI products
     runs-on: xcode-27
     timeout-minutes: 35
-    env:
-      RUN_NATIVE_TESTS: ${{ github.event_name != 'workflow_dispatch' || !inputs.diagnostic_only }}
     outputs:
       artifact_id: ${{ steps.products.outputs.artifact-id }}
     steps:
@@ -179,7 +163,6 @@ jobs:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@1.99.0
       - name: Check out pinned real TaskChampion sync server
-        if: env.RUN_NATIVE_TESTS == 'true'
         uses: actions/checkout@v4
         with:
           repository: GothenburgBitFactory/taskchampion-sync-server
@@ -190,28 +173,22 @@ jobs:
         with:
           workspaces: |
             Native/Bridge
-            ${{ env.RUN_NATIVE_TESTS == 'true' && '.build/sync-server' || '' }}
+            .build/sync-server
       - uses: actions/cache@v4
-        if: env.RUN_NATIVE_TESTS == 'true'
         with:
           path: .build/taskwarrior/build
           key: taskwarrior-3.5.0-${{ runner.os }}-${{ runner.arch }}-rust-1.99.0-${{ hashFiles('scripts/build-taskwarrior-fixture.sh') }}
       - name: Build native runtime and selected synchronization tools
-        env:
-          NEED_SERVER: ${{ env.RUN_NATIVE_TESTS == 'true' }}
         run: |
           scripts/build-native.sh simulator
           scripts/build-native.sh host
           mkdir -p .build/ui-tools
           cp Native/Bridge/target/release/libtsk_taskchampion.dylib .build/ui-tools/
-          if [[ "$NEED_SERVER" == true ]]; then
-            cargo build --locked --release --manifest-path .build/sync-server/Cargo.toml --package taskchampion-sync-server --bin taskchampion-sync-server
-            cp .build/sync-server/target/release/taskchampion-sync-server .build/ui-tools/
-          fi
+          cargo build --locked --release --manifest-path .build/sync-server/Cargo.toml --package taskchampion-sync-server --bin taskchampion-sync-server
+          cp .build/sync-server/target/release/taskchampion-sync-server .build/ui-tools/
           swift build --package-path Native --product tsk-native-probe
           cp "$(swift build --package-path Native --show-bin-path)/tsk-native-probe" .build/ui-tools/
       - name: Run Apple-framework Native tests
-        if: env.RUN_NATIVE_TESTS == 'true'
         timeout-minutes: 10
         run: |
           bash scripts/build-taskwarrior-fixture.sh
@@ -221,7 +198,7 @@ jobs:
               --taskwarrior .build/taskwarrior-install/bin/task \
               --probe .build/ui-tools/tsk-native-probe --output .build/native-apple-results
       - uses: actions/upload-artifact@v4
-        if: always() && env.RUN_NATIVE_TESTS == 'true'
+        if: always()
         with:
           name: native-apple-results
           path: .build/native-apple-results
@@ -291,7 +268,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    timeout-minutes: ${{ needs.changes.outputs.suite == 'full' && 165 || needs.changes.outputs.suite == 'smoke' && 60 || 90 }}
+    timeout-minutes: 165
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.matrix || '{"include":[{"family":"iPhone","partition":"all"}]}') }}
@@ -328,7 +305,7 @@ jobs:
         run: python3 scripts/create-ui-test-simulator.py --family "${{ matrix.family }}"
       - name: Run prebuilt UI tests
         if: needs.changes.outputs.run_tests == 'true'
-        timeout-minutes: ${{ needs.changes.outputs.suite == 'full' && 150 || needs.changes.outputs.suite == 'smoke' && 45 || 60 }}
+        timeout-minutes: 150
         working-directory: App
         env:
           UI_SUITE: ${{ needs.changes.outputs.suite }}
@@ -350,7 +327,7 @@ jobs:
         if: needs.changes.outputs.run_tests == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.diagnostic_only && 'ui-diagnostic-boundaries' || format('{0}{1}', 'ui-test-results', matrix.partition == 'row-editing' && '-row-editing' || '') }}
+          name: ui-test-results${{ (matrix.partition == 'row-editing' || matrix.partition == 'planner') && format('-{0}', matrix.partition) || '' }}
           path: |
             App/TestResults.xcresult
             .build/eventkit-fixture
@@ -364,7 +341,7 @@ jobs:
   app-ui-tests:
     needs: [changes, app-ui-test-shards]
     if: always()
-    name: ${{ needs.changes.outputs.suite == 'diagnostic' && format('App · Diagnostic UI boundaries ({0})', matrix.family) || contains(fromJSON('["text","regression","menu"]'), needs.changes.outputs.suite) && format('App · {0} diagnostics ({1})', needs.changes.outputs.suite == 'text' && 'Text' || needs.changes.outputs.suite == 'menu' && 'Menu' || 'Regression', matrix.family) || 'App · XCUITest (macOS)' }}
+    name: App · XCUITest (macOS)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

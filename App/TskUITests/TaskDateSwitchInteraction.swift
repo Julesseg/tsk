@@ -2,7 +2,7 @@ import XCTest
 
 enum TaskTextSelection {
     case editMenu
-    case commandA
+    case paragraph
 }
 
 private enum TaskControlKeyboardRequirement {
@@ -116,9 +116,26 @@ extension XCTestCase {
         }
     }
 
+    func setDatePickerTime(_ enabled: Bool, toggle: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), file: file, line: line)
+        if (toggle.value as? String == "1") != enabled {
+            let thumbs = toggle.switches.allElementsBoundByAccessibilityElement
+            XCTAssertLessThanOrEqual(thumbs.count, 1, file: file, line: line)
+            (thumbs.first ?? toggle).press(forDuration: 0.15)
+        }
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Expected the Set time switch to be " + (enabled ? "on" : "off"), file: file, line: line)
+    }
+
     func tapTaskControl(_ element: XCUIElement, app: XCUIApplication, deadline: TimeInterval? = nil, beforeSample: ((TimeInterval) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         activateTaskControl(element, app: app, deadline: deadline, beforeSample: beforeSample, file: file, line: line) { _ in
             element.tap()
+        }
+    }
+
+    func pressTaskControl(_ element: XCUIElement, forDuration duration: TimeInterval, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        activateTaskControl(element, app: app, file: file, line: line) { _ in
+            element.press(forDuration: duration)
         }
     }
 
@@ -269,14 +286,14 @@ extension XCTestCase {
         }
     }
 
-    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, beforeSample: ((TimeInterval) -> Void)? = nil, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, keyboardTimeout: TimeInterval = 5, beforeSample: ((TimeInterval) -> Void)? = nil, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 5), file: file, line: line)
         tapTaskControl(element, app: app, beforeSample: beforeSample, file: file, line: line)
         guard beforeSample != nil || prepareKeyboard != nil else {
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Text input has no keyboard: \(element)", file: file, line: line)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: keyboardTimeout), "Text input has no keyboard: \(element)", file: file, line: line)
             return
         }
-        let allowance: TimeInterval = beforeSample == nil ? 5 : TaskControlReadinessPolicy.accessibilityAdmissionTimeout
+        let allowance: TimeInterval = beforeSample == nil ? keyboardTimeout : TaskControlReadinessPolicy.accessibilityAdmissionTimeout
         let deadline = ProcessInfo.processInfo.systemUptime + allowance
         func sample() -> Bool {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
@@ -296,8 +313,8 @@ extension XCTestCase {
         XCTAssertTrue(ready, "Text input has no keyboard: \(element)", file: file, line: line)
     }
 
-    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        focusTaskText(element, app: app, prepareKeyboard: prepareKeyboard, file: file, line: line)
+    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, keyboardTimeout: TimeInterval = 5, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        focusTaskText(element, app: app, keyboardTimeout: keyboardTimeout, prepareKeyboard: prepareKeyboard, file: file, line: line)
         let previous = element.value as? String ?? ""
         if !previous.isEmpty && previous != element.placeholderValue {
             switch selection {
@@ -360,8 +377,8 @@ extension XCTestCase {
                 let origin = selectAll.ancestorFrames[0]
                 app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: selectAll.frame.midX - origin.minX, dy: selectAll.frame.midY - origin.minY)).tap()
-            case .commandA:
-                element.typeKey("a", modifierFlags: .command)
+            case .paragraph:
+                element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
             }
         }
         element.typeText(XCUIKeyboardKey.delete.rawValue)
@@ -452,7 +469,7 @@ extension XCTestCase {
             }.min { $0.minY < $1.minY }
             let body = TaskRevealVisibleBody(visibleFrame: visible, top: top, keyboardFrame: keyboardFrame, bottomInsetFrame: insetFrame, tabBarFrame: tabBarFrame)
             let bottom = body.bottom
-            guard visible.width > 0, bottom - top > 60 else { break }
+            guard visible.width > 0, bottom > top else { break }
             var targetMidY: CGFloat?
             if element.exists {
                 let thumb = element.elementType == .switch ? element.switches.firstMatch : element
@@ -464,8 +481,8 @@ extension XCTestCase {
                     targetMidY = body.scrollTargetY(for: frame, requireFullVisibility: requireFullVisibility)
                 }
             }
+            guard step < maximumSteps, bottom - top > 60 else { break }
             let scrollUp = direction.update(targetMidY: targetMidY, bottom: bottom)
-            guard step < maximumSteps else { break }
             let distance = min(250, (bottom - top) * 0.45)
             let middle = (top + bottom) / 2
             let startY = middle + (scrollUp ? distance / 2 : -distance / 2)

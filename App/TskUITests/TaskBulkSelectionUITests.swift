@@ -12,7 +12,6 @@ import XCTest
     }
 
     override func tearDownWithError() throws {
-        XCUIApplication().terminate()
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -271,7 +270,6 @@ import XCTest
         apply.tap()
         XCTAssertTrue(error.exists)
         app.buttons["cancel-task-selection"].tap()
-        app.terminate()
         let unchanged = try await storedTasks(app, checkpoint: "failed-apply")
         XCTAssertEqual(unchanged[first]?["scheduled"], "1792231200")
         XCTAssertEqual(unchanged[first]?["due"], "1792238400")
@@ -330,7 +328,7 @@ import XCTest
             app.buttons["selection-date-tomorrow"].tap()
             XCTAssertEqual(includeTime.value as? String, "0")
             XCTAssertFalse(time.exists)
-            setTime(true, toggle: includeTime)
+            setDatePickerTime(true, toggle: includeTime)
             XCTAssertTrue(time.waitForExistence(timeout: 5))
             XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
             XCTAssertLessThanOrEqual(includeTime.frame.maxY, time.frame.minY)
@@ -339,7 +337,7 @@ import XCTest
             app.buttons["selection-" + field].tap()
             XCTAssertTrue(time.waitForExistence(timeout: 5))
             XCTAssertEqual(includeTime.value as? String, "1")
-            setTime(false, toggle: includeTime)
+            setDatePickerTime(false, toggle: includeTime)
             XCTAssertTrue(time.waitForNonExistence(timeout: 5))
             XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
             captureSelectionEvidence("Bulk \(field) date without time", app: app)
@@ -447,25 +445,13 @@ import XCTest
         }
     }
 
-    private func setTime(_ enabled: Bool, toggle: XCUIElement) {
-        XCTAssertTrue(toggle.exists)
-        let thumb = toggle.switches.firstMatch
-        if thumb.exists {
-            thumb.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.28 : 0.72, dy: 0.5)).tap()
-        } else {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                .withOffset(CGVector(dx: -25, dy: 0)).tap()
-        }
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
-    }
-
     private func selectPair(_ app: XCUIApplication) {
-        let row = app.buttons["task-" + first]
-        let next = app.buttons["task-" + second]
+        let targets: [(String, XCUIElement.ElementType?)] = [
+            ("task-list", .collectionView), ("planner-leading-" + first, nil), ("planner-leading-" + second, nil)
+        ]
         let deadline = ProcessInfo.processInfo.systemUptime + 10
         var previous: [CGRect]?
-        var admitted: [CGRect]?
+        var sweep: (start: CGVector, end: CGVector)?
         var lastSample = "not sampled"
         func sample() -> Bool {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
@@ -483,10 +469,9 @@ import XCTest
                     lastSample = "editor remains open"
                     return false
                 }
-                let targets = [("task-list", XCUIElement.ElementType.collectionView), ("task-" + first, .button), ("task-" + second, .button)]
                 var frames: [CGRect] = []
                 for (identifier, type) in targets {
-                    let matches = nodes.filter { $0.identifier == identifier && $0.elementType == type }
+                    let matches = nodes.filter { $0.identifier == identifier && (type == nil || $0.elementType == type) }
                     guard matches.count == 1, let frame = matches.first?.frame, !frame.isEmpty else {
                         previous = nil
                         lastSample = "missing or ambiguous geometry: \(identifier) count=\(matches.count)"
@@ -495,18 +480,23 @@ import XCTest
                     frames.append(frame)
                 }
                 lastSample = "frames=\(frames) snapshotSeconds=\(ProcessInfo.processInfo.systemUptime - started)"
-                guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-                let hittable = row.isHittable && next.isHittable
-                lastSample += " hittable=\(hittable) totalSeconds=\(ProcessInfo.processInfo.systemUptime - started)"
-                guard hittable, ProcessInfo.processInfo.systemUptime < deadline else {
+                let viewport = frames[0].intersection(snapshot.frame)
+                let firstSlot = frames[1], secondSlot = frames[2]
+                let start = CGPoint(x: firstSlot.midX, y: firstSlot.midY)
+                let end = CGPoint(x: start.x, y: secondSlot.midY)
+                guard viewport.contains(start), viewport.contains(end), secondSlot.contains(end) else {
                     previous = nil
+                    lastSample += " sweep endpoints are outside the visible Scheduled slots"
                     return false
                 }
-                let stable = previous == frames
-                previous = frames
+                let geometry = [snapshot.frame] + frames
+                let stable = previous == geometry
+                previous = geometry
                 lastSample += " stable=\(stable)"
-                if stable { admitted = frames }
-                return stable
+                guard stable, ProcessInfo.processInfo.systemUptime < deadline else { return false }
+                sweep = (CGVector(dx: start.x - snapshot.frame.minX, dy: start.y - snapshot.frame.minY),
+                         CGVector(dx: end.x - snapshot.frame.minX, dy: end.y - snapshot.frame.minY))
+                return true
             } catch {
                 previous = nil
                 lastSample = "snapshot failed: \(error)"
@@ -515,16 +505,17 @@ import XCTest
         }
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in sample() }, object: nil)
         guard XCTWaiter.wait(for: [ready], timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed,
-              ProcessInfo.processInfo.systemUptime < deadline, let frames = admitted else {
+              ProcessInfo.processInfo.systemUptime < deadline, let sweep else {
             let detail = XCTAttachment(string: lastSample)
             detail.name = "Selection readiness admission"
             detail.lifetime = .keepAlways
             add(detail)
-            XCTFail("Selection rows must settle before the scheduled-slot sweep")
+            XCTFail("Scheduled slots must settle before the selection sweep")
             return
         }
-        let start = scheduledSlot(first, app: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let end = start.withOffset(CGVector(dx: 0, dy: frames[2].midY - frames[1].midY))
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(sweep.start)
+        let end = origin.withOffset(sweep.end)
         start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(app.buttons["task-selection-apply"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")

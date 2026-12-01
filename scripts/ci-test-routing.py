@@ -22,18 +22,12 @@ def git(*arguments, repository):
 
 
 def route(event_name, event, repository="."):
-    if event_name not in {"pull_request", "push"}:
+    if event_name != "push":
         return True, "This event always runs tests."
     try:
-        if event_name == "pull_request":
-            before = event["pull_request"]["base"]["sha"]
-            after = event["pull_request"]["head"]["sha"]
-        else:
-            before, after = event["before"], event["after"]
+        before, after = event["before"], event["after"]
         if not all(isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{40}", sha) and int(sha, 16) for sha in (before, after)):
             return True, "Missing or invalid comparison commits; running tests."
-        if event_name == "pull_request":
-            before = git("merge-base", before, after, repository=repository).decode().strip()
         changed = git("diff", "--no-renames", "--name-only", "-z", before, after, "--", repository=repository)
         paths = [os.fsdecode(path) for path in changed.split(b"\0") if path]
         if paths and all(documentation_path(path) for path in paths):

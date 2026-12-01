@@ -28,7 +28,7 @@ struct CalendarDisplaySettingsView: View {
                     Section {
                         Text("Calendar unavailable").foregroundStyle(.secondary)
                             .accessibilityIdentifier("calendar-read-error")
-                        Button("Retry") { Task { await calendar.refresh() } }
+                        Button("Retry") { Task { await calendar.retryRead() } }
                             .accessibilityIdentifier("calendar-refresh")
                             .accessibilityHint(error)
                             .disabled(calendar.isLoading)

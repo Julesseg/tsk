@@ -68,12 +68,12 @@ CI verify it.
 
 #### CI is the canonical UI gate (background, not a decision to revisit)
 
-The iPhone `App · XCUITest (macOS)` check runs focused smoke coverage
-on PRs with non-documentation changes, alongside all Core and Native tests.
-Documentation-only PRs and pushes use lightweight checks without test builds.
-Full UI coverage runs nightly and through manual dispatch. Read
+The iPhone `App · XCUITest (macOS)` check runs the full UI suite
+on every PR, alongside all Core and Native tests. Manual dispatch and
+pushes to `main` run the same suite. Documentation-only pushes to `main`
+use lightweight checks. Read
 `docs/verification/ci-test-tiers.md`
-when changing CI coverage or verifying a workflow outside the smoke selection.
+when changing CI coverage or verifying a workflow outside the automatic selection.
 You **never** need to run the UI suite locally as a precondition for implementing
 an issue.
 

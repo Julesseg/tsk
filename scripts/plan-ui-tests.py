@@ -12,7 +12,7 @@ spec.loader.exec_module(selection)
 
 def plan(suite):
     families = ['iPhone']
-    partitions = ['workspace', 'row-editing'] if suite == 'full' else ['all']
+    partitions = list(selection.PARTITIONS) if suite == 'full' else ['all']
     workers = []
     for family in families:
         for partition in partitions:
