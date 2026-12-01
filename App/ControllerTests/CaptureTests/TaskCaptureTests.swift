@@ -5,9 +5,14 @@ import TskCore
 private actor CaptureReplica: TaskReplica {
     var records: [TaskRecord] = []
     var failWrites = false
+    var beforeNextCreate: (@Sendable () async -> Void)?
     func setFailure(_ failure: Bool) { failWrites = failure }
+    func beforeCreate(_ action: @escaping @Sendable () async -> Void) { beforeNextCreate = action }
     func tasks() async throws -> [TaskRecord] { records }
     func create(id: UUID, attributes: TaskAttributes) async throws -> TaskRecord {
+        let beforeCreate = beforeNextCreate
+        beforeNextCreate = nil
+        await beforeCreate?()
         if failWrites { throw TaskManagementError.storage("Capture storage unavailable") }
         let task = TaskRecord(id: id, attributes: attributes)
         records.append(task)
@@ -43,17 +48,64 @@ private actor CaptureReplica: TaskReplica {
     let editing = try #require(store.rowEditing)
     await editing.setExpanded(true, reduceMotion: true)
     editing.draft.taskDraft.description = "Keep until saved"
+    let draftID = editing.draft.original.id
     await replica.setFailure(true)
-    #expect(!(await editing.saveAndCollapse(in: store, reduceMotion: true)))
+    #expect(!(await editing.submitCapture(draftID, in: store, reduceMotion: true)))
     #expect(store.rowEditing === editing)
+    #expect(editing.isExpanded)
+    #expect(editing.draft.original.id == draftID)
     #expect(editing.error?.contains("Capture storage unavailable") == true)
     #expect(editing.draft.taskDraft.description == "Keep until saved")
+    #expect(try await manager.tasks().isEmpty)
     await replica.setFailure(false)
-    #expect(await editing.saveAndCollapse(in: store, reduceMotion: true))
-    #expect(!(await editing.saveAndCollapse(in: store, reduceMotion: true)))
+    #expect(await editing.submitCapture(draftID, in: store, reduceMotion: true))
+    #expect(!(await editing.submitCapture(draftID, in: store, reduceMotion: true)))
+    #expect(store.rowEditing?.error == nil)
+    #expect(store.rowEditing?.draft.taskDraft.description == "")
     #expect(try await manager.tasks().map(\.description) == ["Keep until saved"])
     #expect(store.tasks.isEmpty)
     #expect(store.captureConfirmation?.description == "Keep until saved")
+}
+
+@MainActor @Test func successiveCaptureSubmissionsRestoreProjectDefaultsAndIgnoreStaleInput() async throws {
+    let replica = CaptureReplica()
+    let manager = TaskManager(replica: replica)
+    let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
+    store.selectWorkspaceView(.projects)
+    store.projectSelection = .project("Work")
+    await store.beginCapture(reduceMotion: true)
+    let editing = try #require(store.rowEditing)
+    await editing.setExpanded(true, reduceMotion: true)
+    let firstDraft = editing.draft.original.id
+    editing.draft.taskDraft.description = "First task"
+    editing.draft.taskDraft.attributes["priority"] = "H"
+    editing.draft.noteInput = "Only on the first task"
+    await replica.beforeCreate { @MainActor in editing.draft.taskDraft.description += "Second task" }
+    #expect(await editing.submitCapture(firstDraft, in: store, reduceMotion: true))
+    #expect(store.rowEditing?.isExpanded == true)
+    #expect(store.rowEditing?.draft.original.id != firstDraft)
+    #expect(store.rowEditing?.draft.taskDraft.description == "Second task")
+    #expect(store.rowEditing?.draft.taskDraft.project == "Work")
+    #expect(store.visibleTasks.map(\.description) == ["First task"])
+
+    let next = try #require(store.rowEditing)
+    #expect(!(await editing.submitCapture(firstDraft, in: store, reduceMotion: true)))
+    #expect(store.rowEditing === next)
+    #expect(await next.submitCapture(next.draft.original.id, in: store, reduceMotion: true))
+
+    let blank = try #require(store.rowEditing)
+    #expect(blank.draft.taskDraft.description == "")
+    #expect(await blank.submitCapture(blank.draft.original.id, in: store, reduceMotion: true))
+    #expect(store.rowEditing == nil)
+    let tasks = try await manager.tasks()
+    #expect(Set(tasks.map(\.description)) == ["First task", "Second task"])
+    #expect(tasks.count == 2)
+    let first = try #require(tasks.first { $0.description == "First task" })
+    let second = try #require(tasks.first { $0.description == "Second task" })
+    #expect(first.project == "Work" && second.project == "Work")
+    #expect(first.attributes["priority"] == "H" && second.attributes["priority"] == nil)
+    #expect(first.annotations.map(\.text) == ["Only on the first task"])
+    #expect(second.annotations.isEmpty)
 }
 
 @MainActor @Test func captureFinishesExistingEditsBeforeFreezingTheNewList() async throws {

@@ -154,9 +154,9 @@ struct TaskListView: View {
     }
 
     @ViewBuilder private var captureRow: some View {
-        if let task = store.captureTask {
-            TaskListRow(task: task, store: store, rowIdentifier: store.rowEditing?.rowID)
-                .id(task.id)
+        if let task = store.captureTask, let editing = store.rowEditing {
+            TaskListRow(task: task, store: store, rowIdentifier: editing.rowID)
+                .id(editing.rowID)
         }
     }
 
@@ -173,12 +173,13 @@ struct TaskListView: View {
     private func revealEditor(using proxy: ScrollViewProxy, viewport: CGRect, keyboardInset: CGFloat) {
         guard !Task.isCancelled, let editing = store.rowEditing else { return }
         if editing.isCapture, editing.bounds == .zero {
-            proxy.scrollTo(editing.draft.original.id, anchor: .top)
+            proxy.scrollTo(editing.rowID, anchor: .top)
             return
         }
         guard editorIsClipped(in: viewport, keyboardInset: keyboardInset) else { return }
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
-            proxy.scrollTo(editing.draft.original.id, anchor: .top)
+            if editing.isCapture { proxy.scrollTo(editing.rowID, anchor: .top) }
+            else { proxy.scrollTo(editing.draft.original.id, anchor: .top) }
         }
     }
 
@@ -317,7 +318,9 @@ private struct TaskListRowContent: View {
                 editing.measure(rowGeometry.bounds)
             }
         }
-        .onChange(of: editing?.isSaving) { _, saving in if saving == true { titleFocused = false } }
+        .onChange(of: editing?.isSaving) { _, saving in
+            if saving == true, editing?.isCapture == false { titleFocused = false }
+        }
         .background(alignment: .top) {
             if editing != nil {
                 RoundedRectangle(cornerRadius: 18).fill(.background)
@@ -422,10 +425,18 @@ private struct TaskListRowContent: View {
                             TextField("What needs to be done?", text: Binding(
                                 get: { editing.savedTask?.description ?? editing.draft.taskDraft.description },
                                 set: { editing.draft.taskDraft.description = $0 }
-                            ), axis: .vertical)
+                            ), axis: editing.isCapture ? .horizontal : .vertical)
+                            .onSubmit {
+                                guard editing.isCapture, !editing.isSaving else { return }
+                                let draftID = editing.draft.original.id
+                                Task {
+                                    _ = await editing.submitCapture(draftID, in: store, reduceMotion: reduceMotion)
+                                    if store.rowEditing === editing, editing.isExpanded { titleFocused = true }
+                                }
+                            }
                             .textFieldStyle(.plain)
                             .focused($titleFocused)
-                            .disabled(!expanded || editing.isSaving || !task.canEdit)
+                            .disabled(!expanded || (!editing.isCapture && editing.isSaving) || !task.canEdit)
                         } else {
                             collapsedTitle
                                 .frame(maxWidth: .infinity, alignment: .leading)
