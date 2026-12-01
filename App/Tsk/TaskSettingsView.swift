@@ -2,31 +2,53 @@ import SwiftUI
 import TskNative
 
 struct TaskSettingsView: View {
+    enum Destination: Hashable {
+        case calendar, synchronization, recurringTemplates, recurringTemplate(UUID)
+    }
+
     @Environment(\.dismiss) private var dismiss
+    @State private var path: [Destination] = []
+    let store: TaskStore
     let calendar: TodayCalendarController
-    let choose: (ContentView.WorkspaceSetting) -> Void
+    let synchronization: SynchronizationStore
+    let backgroundError: String?
     let refreshNotifications: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section("Tasks") {
-                    Button("Recurring templates", systemImage: "repeat") { choose(.recurring) }
-                        .accessibilityIdentifier("recurring-templates")
+                    NavigationLink(value: Destination.recurringTemplates) {
+                        Label("Recurring templates", systemImage: "repeat")
+                    }
+                    .accessibilityIdentifier("recurring-templates")
                 }
                 Section("Integrations") {
-                    NavigationLink {
-                        CalendarDisplaySettingsView(calendar: calendar)
-                    } label: {
+                    NavigationLink(value: Destination.calendar) {
                         Label("Calendar", systemImage: "calendar")
-                    }.accessibilityIdentifier("calendar-display-settings")
-                    Button("Synchronization", systemImage: "arrow.triangle.2.circlepath") { choose(.synchronization) }
-                        .accessibilityIdentifier("synchronization-settings")
+                    }
+                    .accessibilityIdentifier("calendar-display-settings")
+                    NavigationLink(value: Destination.synchronization) {
+                        Label("Synchronization", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .accessibilityIdentifier("synchronization-settings")
                 }
                 UntimedTaskNotificationSettings(refreshNotifications: refreshNotifications)
             }
             .accessibilityIdentifier("workspace-settings-list")
             .navigationTitle("Settings")
+            .navigationDestination(for: Destination.self) { destination in
+                switch destination {
+                case .calendar:
+                    CalendarDisplaySettingsView(calendar: calendar)
+                case .synchronization:
+                    SyncSettingsView(synchronization: synchronization, tasks: store, backgroundError: backgroundError)
+                case .recurringTemplates:
+                    RecurringTemplatesView(store: store) { path.append(.recurringTemplate($0)) }
+                case .recurringTemplate(let id):
+                    RecurringTemplateView(store: store, templateID: id)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.accessibilityIdentifier("close-workspace-settings")

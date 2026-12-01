@@ -4,10 +4,6 @@ import TskNative
 import EventKit
 
 struct ContentView: View {
-    enum WorkspaceSetting {
-        case recurring, synchronization
-    }
-
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(TaskURLController.self) private var automation
@@ -16,10 +12,7 @@ struct ContentView: View {
     @State private var synchronization: SynchronizationStore
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
-    @State private var isConfiguringSync = false
-    @State private var isShowingRecurring = false
     @State private var isShowingSettings = false
-    @State private var pendingWorkspaceSetting: WorkspaceSetting?
     @State private var selectedTaskID: UUID?
     @State private var path: [UUID] = []
     @State private var linkedTaskPresentationID = UUID()
@@ -172,12 +165,8 @@ struct ContentView: View {
 
     private var editorSheets: some View {
         workspaceContent
-        .sheet(isPresented: $isConfiguringSync) {
-            SyncSettingsView(synchronization: synchronization, tasks: store, backgroundError: opportunities.backgroundError).modifier(TaskWorkspacePanel(store: store))
-        }
-        .sheet(isPresented: $isShowingRecurring) { RecurringTemplatesView(store: store).modifier(TaskWorkspacePanel(store: store)) }
-        .sheet(isPresented: $isShowingSettings, onDismiss: presentPendingWorkspaceSetting) {
-            TaskSettingsView(calendar: calendar, choose: chooseWorkspaceSetting) {
+        .sheet(isPresented: $isShowingSettings) {
+            TaskSettingsView(store: store, calendar: calendar, synchronization: synchronization, backgroundError: opportunities.backgroundError) {
                 Task { await TaskNotificationScheduler.shared.refresh(from: store.manager) }
             }.modifier(TaskWorkspacePanel(store: store))
         }
@@ -356,21 +345,6 @@ struct ContentView: View {
                 Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
                     .accessibilityIdentifier("workspace-settings")
             }
-        }
-    }
-
-    private func chooseWorkspaceSetting(_ destination: WorkspaceSetting) {
-        guard isShowingSettings, pendingWorkspaceSetting == nil else { return }
-        pendingWorkspaceSetting = destination
-        isShowingSettings = false
-    }
-
-    private func presentPendingWorkspaceSetting() {
-        guard let destination = pendingWorkspaceSetting else { return }
-        pendingWorkspaceSetting = nil
-        switch destination {
-        case .recurring: isShowingRecurring = true
-        case .synchronization: isConfiguringSync = true
         }
     }
 

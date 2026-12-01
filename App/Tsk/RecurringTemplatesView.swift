@@ -3,53 +3,46 @@ import TskCore
 
 struct RecurringTemplatesView: View {
     let store: TaskStore
-    @Environment(\.dismiss) private var dismiss
+    let openTemplate: (UUID) -> Void
     @State private var isCreating = false
-    @State private var path: [UUID] = []
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                Section {
-                    Text("New occurrences come from your designated recurrence-enabled Taskwarrior client. Synchronize that client, run a report such as list, then synchronize again. Use one generator to avoid duplicate occurrences.")
-                    Text("If the generator is offline, existing occurrences remain available but new ones will not arrive.").font(.footnote)
+        List {
+            Section {
+                Text("New occurrences come from your designated recurrence-enabled Taskwarrior client. Synchronize that client, run a report such as list, then synchronize again. Use one generator to avoid duplicate occurrences.")
+                Text("If the generator is offline, existing occurrences remain available but new ones will not arrive.").font(.footnote)
+            }
+            Section("Templates") {
+                if !store.recurringTemplates.contains(where: { !$0.isRetiredRecurringTemplate }) {
+                    Text("No recurring templates").foregroundStyle(.secondary)
                 }
-                Section("Templates") {
-                    if !store.recurringTemplates.contains(where: { !$0.isRetiredRecurringTemplate }) {
-                        Text("No recurring templates").foregroundStyle(.secondary)
-                    }
-                    ForEach(store.recurringTemplates.filter { !$0.isRetiredRecurringTemplate }) { template in
-                        NavigationLink(value: template.id) {
-                            VStack(alignment: .leading) {
-                                Text(template.description)
-                                Text(template.attributes["recur"] ?? "Missing recurrence rule").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityIdentifier("recurring-template-\(template.id.uuidString)")
-                    }
-                }
-                if store.recurringTemplates.contains(where: \.isRetiredRecurringTemplate) {
-                    Section("Retired templates") {
-                        ForEach(store.recurringTemplates.filter(\.isRetiredRecurringTemplate)) { template in
-                            NavigationLink(value: template.id) { VStack(alignment: .leading) { Text(template.description); Text("Retired · view retained history").font(.caption).foregroundStyle(.secondary) } }.accessibilityIdentifier("recurring-template-\(template.id.uuidString)")
+                ForEach(store.recurringTemplates.filter { !$0.isRetiredRecurringTemplate }) { template in
+                    NavigationLink(value: TaskSettingsView.Destination.recurringTemplate(template.id)) {
+                        VStack(alignment: .leading) {
+                            Text(template.description)
+                            Text(template.attributes["recur"] ?? "Missing recurrence rule").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityIdentifier("recurring-template-\(template.id.uuidString)")
                 }
             }
-            .accessibilityIdentifier("recurring-template-list")
-            .navigationTitle("Recurring templates")
-            .navigationDestination(for: UUID.self) { id in
-                RecurringTemplateView(store: store, templateID: id)
+            if store.recurringTemplates.contains(where: \.isRetiredRecurringTemplate) {
+                Section("Retired templates") {
+                    ForEach(store.recurringTemplates.filter(\.isRetiredRecurringTemplate)) { template in
+                        NavigationLink(value: TaskSettingsView.Destination.recurringTemplate(template.id)) { VStack(alignment: .leading) { Text(template.description); Text("Retired · view retained history").font(.caption).foregroundStyle(.secondary) } }.accessibilityIdentifier("recurring-template-\(template.id.uuidString)")
+                    }
+                }
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("New template", systemImage: "plus") { isCreating = true }.accessibilityIdentifier("new-recurring-template") }
-            }
-            .refreshable { await store.reload() }
-            .task { await store.reload() }
-            .sheet(isPresented: $isCreating) {
-                RecurringTemplateEditor(store: store) { path.append($0.id) }
-            }
+        }
+        .accessibilityIdentifier("recurring-template-list")
+        .navigationTitle("Recurring templates")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("New template", systemImage: "plus") { isCreating = true }.accessibilityIdentifier("new-recurring-template") }
+        }
+        .refreshable { await store.reload() }
+        .task { await store.reload() }
+        .sheet(isPresented: $isCreating) {
+            RecurringTemplateEditor(store: store) { openTemplate($0.id) }
         }
     }
 }

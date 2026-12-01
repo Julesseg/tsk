@@ -44,7 +44,7 @@ final class SynchronizationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["sync-error"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["sync-error"].label.contains("locally saved tasks remain"))
         capture("Real server connection failure", app)
-        app.navigationBars.buttons["Done"].tap()
+        closeSynchronizationSettings(app)
         XCTAssertTrue(taskRow(named: "Offline work survives server failure", app: app).exists)
         app.terminate()
         app.launch()
@@ -60,12 +60,17 @@ final class SynchronizationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["sync-error"].waitForExistence(timeout: 20))
         app.buttons["Disconnect"].tap()
         XCTAssertEqual(app.staticTexts["sync-status"].label, "Local tasks only")
-        app.navigationBars.buttons["Done"].tap()
+        closeSynchronizationSettings(app)
         XCTAssertTrue(taskRow(named: "Offline work survives server failure", app: app).exists)
     }
 
     private func revealSynchronizationSettings(_ app: XCUIApplication) -> Bool {
         revealWorkspaceSetting("synchronization-settings", app: app)
+    }
+
+    private func closeSynchronizationSettings(_ app: XCUIApplication) {
+        tapBack(from: "Synchronization", to: "Settings", app: app)
+        tapTaskControl(app.buttons["close-workspace-settings"], app: app)
     }
 
     private func capture(_ name: String, _ app: XCUIApplication) {
