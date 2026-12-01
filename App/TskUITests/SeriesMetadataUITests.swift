@@ -33,15 +33,12 @@ final class SeriesMetadataUITests: XCTestCase {
         openTemplate(parentID, app: app)
         XCTAssertTrue(app.buttons["edit-series-metadata"].waitForExistence(timeout: 10))
         app.buttons["edit-series-metadata"].tap()
-        let emptyDescription = app.textFields["series-description"].exists ? app.textFields["series-description"] : app.textViews["series-description"]
-        XCTAssertTrue(emptyDescription.waitForExistence(timeout: 10))
-        replaceTaskText(emptyDescription, with: "", app: app, selection: .commandA)
-        hideKeyboard(app)
+        changeDescription(to: "", app: app)
         app.buttons["preview-series-metadata"].tap()
         XCTAssertTrue(app.staticTexts["series-metadata-error"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["series-metadata-error"].label.contains("description"))
         capture("Invalid series metadata remains editable without saving", app)
-        changeDescription(app)
+        changeDescription(to: "Revised series metadata", app: app)
         app.buttons["preview-series-metadata"].tap()
         assertPreview(futureIDs, app: app)
         capture("Series preview lists two unfinished occurrences and excludes completed history", app)
@@ -49,7 +46,7 @@ final class SeriesMetadataUITests: XCTestCase {
         XCTAssertTrue(app.buttons["edit-series-metadata"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["series-template-description"].label, "Generated weekly")
         app.buttons["edit-series-metadata"].tap()
-        changeDescription(app)
+        changeDescription(to: "Revised series metadata", app: app)
         let project = app.textFields["task-project"]
         XCTAssertTrue(revealTaskElement(project, in: "series-metadata-form", app: app, bottomInset: app.otherElements["series-keyboard-dismissal"].firstMatch))
         project.tap()
@@ -105,10 +102,10 @@ final class SeriesMetadataUITests: XCTestCase {
         row.tap()
     }
 
-    private func changeDescription(_ app: XCUIApplication) {
+    private func changeDescription(to description: String, app: XCUIApplication) {
         let field = app.textFields["series-description"].exists ? app.textFields["series-description"] : app.textViews["series-description"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        replaceTaskText(field, with: "Revised series metadata", app: app, selection: .commandA)
+        replaceTaskText(field, with: description, app: app, selection: .paragraph, keyboardTimeout: 20)
         hideKeyboard(app)
     }
 

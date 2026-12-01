@@ -2,7 +2,7 @@ import XCTest
 
 enum TaskTextSelection {
     case editMenu
-    case commandA
+    case paragraph
 }
 
 private enum TaskControlKeyboardRequirement {
@@ -286,14 +286,14 @@ extension XCTestCase {
         }
     }
 
-    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, beforeSample: ((TimeInterval) -> Void)? = nil, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, keyboardTimeout: TimeInterval = 5, beforeSample: ((TimeInterval) -> Void)? = nil, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 5), file: file, line: line)
         tapTaskControl(element, app: app, beforeSample: beforeSample, file: file, line: line)
         guard beforeSample != nil || prepareKeyboard != nil else {
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Text input has no keyboard: \(element)", file: file, line: line)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: keyboardTimeout), "Text input has no keyboard: \(element)", file: file, line: line)
             return
         }
-        let allowance: TimeInterval = beforeSample == nil ? 5 : TaskControlReadinessPolicy.accessibilityAdmissionTimeout
+        let allowance: TimeInterval = beforeSample == nil ? keyboardTimeout : TaskControlReadinessPolicy.accessibilityAdmissionTimeout
         let deadline = ProcessInfo.processInfo.systemUptime + allowance
         func sample() -> Bool {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
@@ -313,8 +313,8 @@ extension XCTestCase {
         XCTAssertTrue(ready, "Text input has no keyboard: \(element)", file: file, line: line)
     }
 
-    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        focusTaskText(element, app: app, prepareKeyboard: prepareKeyboard, file: file, line: line)
+    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, keyboardTimeout: TimeInterval = 5, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        focusTaskText(element, app: app, keyboardTimeout: keyboardTimeout, prepareKeyboard: prepareKeyboard, file: file, line: line)
         let previous = element.value as? String ?? ""
         if !previous.isEmpty && previous != element.placeholderValue {
             switch selection {
@@ -377,8 +377,8 @@ extension XCTestCase {
                 let origin = selectAll.ancestorFrames[0]
                 app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: selectAll.frame.midX - origin.minX, dy: selectAll.frame.midY - origin.minY)).tap()
-            case .commandA:
-                element.typeKey("a", modifierFlags: .command)
+            case .paragraph:
+                element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
             }
         }
         element.typeText(XCUIKeyboardKey.delete.rawValue)
