@@ -15,7 +15,7 @@ struct TaskWorkspaceFooter: View {
                                          controls: controls, openPlannerDay: openPlannerDay)
         Group {
             if store.rowEditing != nil {
-                navigator.bar(width: geometry.size.width)
+                navigator.bar(width: geometry.size.width, allowsDateNavigation: false)
                     .glassEffect(.regular, in: Capsule())
                     .padding(.horizontal, 8)
             } else {

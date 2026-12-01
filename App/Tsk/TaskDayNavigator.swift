@@ -55,7 +55,7 @@ struct TaskDayNavigator: View {
         .onChange(of: store.completionContext) { _, _ in closeCalendar() }
     }
 
-    func bar(width: CGFloat) -> some View {
+    func bar(width: CGFloat, allowsDateNavigation: Bool = true) -> some View {
         HStack(spacing: 8) {
             if let workspace = controls?.workspace {
                 TaskWorkspaceControls.menu(workspace)
@@ -63,13 +63,15 @@ struct TaskDayNavigator: View {
                 Color.clear.frame(width: Self.rowHeight)
             }
             dateLabel
-                .accessibilityHidden(true)
+                .accessibilityHidden(allowsDateNavigation)
                 .frame(maxWidth: .infinity)
                 .overlay {
-                    TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
-                                     canReturnToToday: canReturnToToday, activate: toggleCalendar,
-                                     returnToToday: returnToToday) { distance, velocity, state in
-                        pan(distance: distance, velocity: velocity, state: state, width: width)
+                    if allowsDateNavigation {
+                        TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
+                                         canReturnToToday: canReturnToToday, activate: toggleCalendar,
+                                         returnToToday: returnToToday) { distance, velocity, state in
+                            pan(distance: distance, velocity: velocity, state: state, width: width)
+                        }
                     }
                 }
             if let controls {
