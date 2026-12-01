@@ -35,7 +35,7 @@ final class SeriesMetadataUITests: XCTestCase {
         app.buttons["edit-series-metadata"].tap()
         let emptyDescription = app.textFields["series-description"].exists ? app.textFields["series-description"] : app.textViews["series-description"]
         XCTAssertTrue(emptyDescription.waitForExistence(timeout: 10))
-        replaceTaskText(emptyDescription, with: "", app: app)
+        replaceTaskText(emptyDescription, with: "", app: app, selection: .commandA)
         hideKeyboard(app)
         app.buttons["preview-series-metadata"].tap()
         XCTAssertTrue(app.staticTexts["series-metadata-error"].waitForExistence(timeout: 10))
@@ -108,7 +108,7 @@ final class SeriesMetadataUITests: XCTestCase {
     private func changeDescription(_ app: XCUIApplication) {
         let field = app.textFields["series-description"].exists ? app.textFields["series-description"] : app.textViews["series-description"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        replaceTaskText(field, with: "Revised series metadata", app: app)
+        replaceTaskText(field, with: "Revised series metadata", app: app, selection: .commandA)
         hideKeyboard(app)
     }
 

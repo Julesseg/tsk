@@ -92,7 +92,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
         let carried = app.buttons["task-" + ids[0]]
         capture("Selected project block before native lift", app: app)
-        drag(moving, to: carried, verticalFraction: 0.9, app: app)
+        drag(untimed, to: carried, verticalFraction: 0.9, app: app)
         assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[2], ids[1]])
         XCTAssertLessThan(untimed.frame.midY, moving.frame.midY)
         XCTAssertLessThan(carried.frame.midY, untimed.frame.midY)
