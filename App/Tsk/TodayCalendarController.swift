@@ -60,6 +60,13 @@ import TskNative
         else { await refreshAuthorization() }
     }
 
+    func retryRead() async {
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture = source as? CalendarPresentationFixture { await fixture.restoreReadAccess() }
+        #endif
+        await refresh()
+    }
+
     private func refreshAccessPhase() async -> Bool {
         accessRefreshInProgress = true
         defer {
