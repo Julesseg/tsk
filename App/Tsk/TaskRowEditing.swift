@@ -15,6 +15,7 @@ final class TaskRowEditing {
     var savedTask: TaskRecord?
     var error: String?
     var isExpanded = false
+    var isTextInputActive = false
     var isSaving = false
     var viewport = CGRect.zero
     private(set) var bounds = CGRect.zero
@@ -35,6 +36,7 @@ final class TaskRowEditing {
 
     init(capturing draft: TaskRowDraft, context: TaskCompletionFeedback.Context, tasks: [TaskRecord], now: Date) {
         isCapture = true
+        isTextInputActive = true
         focusInset = 0
         self.draft = draft
         rowID = "capture-" + draft.original.id.uuidString

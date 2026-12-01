@@ -6,6 +6,7 @@ struct TaskListView: View {
     let store: TaskStore
     let calendar: TodayCalendarController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.workspaceKeyboardVisible) private var keyboardVisible
     @State private var gestureRows = TaskListGestureRows()
     @State private var calendars = TaskSelectionCalendars()
     @State private var selectionScope = TaskSelectionScope()
@@ -20,7 +21,8 @@ struct TaskListView: View {
         GeometryReader { geometry in
         let keyboardInset = keyboardOverlap(in: geometry.frame(in: .global))
         let isPickerClosed = store.selectionDateField == nil
-        let showsNavigator = store.isDayPage || store.isSelectingTasks || workspaceControls != nil
+        let showsNavigator = !keyboardVisible && store.rowEditing?.isTextInputActive != true &&
+            (store.isDayPage || store.isSelectingTasks || workspaceControls != nil)
         let footerHeight = (showsNavigator ? TaskWorkspaceFooter.reservedHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
@@ -311,6 +313,9 @@ private struct TaskListRowContent: View {
         .onChange(of: expanded) { _, expanded in
             if !expanded { titleFocused = false }
             else if editing?.isCapture == true { titleFocused = true }
+        }
+        .onChange(of: titleFocused || focusedNote != nil) { _, focused in
+            editing?.isTextInputActive = focused
         }
         .onAppear {
             if let editing {

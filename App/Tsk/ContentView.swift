@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
     @State private var daySheetSuspended = false
+    @State private var keyboardVisible = false
     @State private var isShowingSettings = false
     @State private var linkedStore: TaskStore?
     @State private var selectedTaskID: UUID?
@@ -44,7 +45,7 @@ struct ContentView: View {
 
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
-            footerStore.rowEditing == nil && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+            footerStore.rowEditing == nil && !keyboardVisible && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil
         }, set: { _ in })
     }
@@ -60,6 +61,9 @@ struct ContentView: View {
                 dayPaging.isCalendarVisible = false
                 if isRequestingCapture { beginCapture() }
             }) { daySheet }
+            .environment(\.workspaceKeyboardVisible, keyboardVisible)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
             .onPreferenceChange(TaskDaySheetSuspended.self) { daySheetSuspended = $0 }
             .environment(\.taskRowActions, TaskRowActions(close: { closeRow() }))
     }
@@ -378,9 +382,11 @@ struct ContentView: View {
     }
 
     private func capture() {
-        guard !isRequestingCapture else { return }
+        guard !isRequestingCapture, store.rowEditing?.isCapture != true else { return }
         let dismissSheet = presentsDaySheet.wrappedValue
-        isRequestingCapture = true
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isRequestingCapture = true }
         if !dismissSheet { beginCapture() }
     }
 

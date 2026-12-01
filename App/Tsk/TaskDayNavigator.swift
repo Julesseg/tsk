@@ -38,6 +38,7 @@ struct TaskDayNavigator: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDisabled(!paging.isCalendarVisible)
+            .accessibilityIdentifier("planner-sheet-content")
         }
         .presentationDetents([compact, expanded], selection: Binding(
             get: { paging.isCalendarVisible ? expanded : compact },
@@ -45,7 +46,7 @@ struct TaskDayNavigator: View {
                 if detent == expanded || detent == compact { paging.isCalendarVisible = detent == expanded }
             }
         ))
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationContentInteraction(.resizes)
         .presentationBackgroundInteraction(.enabled(upThrough: compact))
         .interactiveDismissDisabled()
@@ -65,6 +66,7 @@ struct TaskDayNavigator: View {
             dateLabel
                 .accessibilityHidden(allowsDateNavigation)
                 .frame(maxWidth: .infinity)
+                .background(.quaternary, in: Capsule())
                 .overlay {
                     if allowsDateNavigation {
                         TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
@@ -77,6 +79,7 @@ struct TaskDayNavigator: View {
             if let controls {
                 Button(action: controls.capture) {
                     Image(systemName: "plus").frame(width: Self.rowHeight, height: Self.rowHeight)
+                        .background(.quaternary, in: Circle())
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("New task")
@@ -88,8 +91,7 @@ struct TaskDayNavigator: View {
         .font(.title2)
         .buttonStyle(.plain)
         .frame(height: Self.rowHeight)
-        .padding(.horizontal, 12)
-        .padding(.top, 14)
+        .padding(.horizontal, (Self.compactHeight - Self.rowHeight) / 2)
         .frame(height: Self.compactHeight)
     }
 

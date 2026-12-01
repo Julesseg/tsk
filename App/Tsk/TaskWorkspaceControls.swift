@@ -1,7 +1,12 @@
 import SwiftUI
 import TskCore
 
+extension EnvironmentValues {
+    @Entry var workspaceKeyboardVisible = false
+}
+
 struct TaskWorkspaceFooter: View {
+    @Environment(\.workspaceKeyboardVisible) private var keyboardVisible
     let store: TaskStore
     let paging: TaskDayPaging
     let geometry: GeometryProxy
@@ -14,7 +19,7 @@ struct TaskWorkspaceFooter: View {
         let navigator = TaskDayNavigator(store: store, paging: paging,
                                          controls: controls, openPlannerDay: openPlannerDay)
         Group {
-            if store.rowEditing != nil {
+            if let editing = store.rowEditing, !editing.isTextInputActive, !keyboardVisible {
                 navigator.bar(width: geometry.size.width, allowsDateNavigation: false)
                     .glassEffect(.regular, in: Capsule())
                     .padding(.horizontal, 8)
@@ -50,6 +55,7 @@ struct TaskWorkspaceControls {
         } label: {
             Image(systemName: "line.3.horizontal")
                 .frame(width: TaskDayNavigator.rowHeight, height: TaskDayNavigator.rowHeight)
+                .background(.quaternary, in: Circle())
                 .contentShape(Rectangle())
         }
         .menuIndicator(.hidden)

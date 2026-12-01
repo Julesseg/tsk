@@ -41,11 +41,14 @@ final class TskUITests: XCTestCase {
         let description = app.descendants(matching: .any).matching(identifier: "task-description").firstMatch
         XCTAssertTrue(description.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(menu.exists)
+        XCTAssertFalse(captureButton.exists)
         XCTAssertFalse(app.buttons["Cancel"].exists)
         let captureCell = app.cells.containing(.any, identifier: "task-description").firstMatch
         XCTAssertGreaterThanOrEqual(captureCell.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The draft card must stay below the navigation header")
         XCTAssertEqual(app.staticTexts["workspace-title-text"].label, "Today")
         dismissTaskRowKeyboard(app)
+        XCTAssertTrue(captureButton.waitForExistence(timeout: 5))
         closeTaskRow(app)
         XCTAssertTrue(description.waitForNonExistence(timeout: 5))
         let today = try XCTUnwrap(pill.value as? String)

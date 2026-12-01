@@ -27,6 +27,10 @@ import XCTest
         let collapsedFrame = pill.frame
         let menu = app.buttons["workspace-menu"].frame
         let capture = app.buttons["new-task"].frame
+        let sheet = app.scrollViews["planner-sheet-content"].frame
+        XCTAssertEqual(menu.midX - sheet.minX, sheet.height / 2, accuracy: 1)
+        XCTAssertEqual(sheet.maxX - capture.midX, sheet.height / 2, accuracy: 1)
+        XCTAssertEqual(collapsedFrame.midY, sheet.midY, accuracy: 1)
         XCTAssertGreaterThan(collapsedFrame.width, app.frame.width / 2)
         XCTAssertEqual(collapsedFrame.midX, app.frame.midX, accuracy: 1)
         XCTAssertEqual(collapsedFrame.midY, menu.midY, accuracy: 1)
