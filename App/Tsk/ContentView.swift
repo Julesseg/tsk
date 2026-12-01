@@ -12,7 +12,9 @@ struct ContentView: View {
     @State private var synchronization: SynchronizationStore
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
+    @State private var daySheetSuspended = false
     @State private var isShowingSettings = false
+    @State private var linkedStore: TaskStore?
     @State private var selectedTaskID: UUID?
     @State private var path: [UUID] = []
     @State private var linkedTaskPresentationID = UUID()
@@ -27,7 +29,7 @@ struct ContentView: View {
         _opportunities = State(initialValue: SynchronizationOpportunities(manager: store.manager))
     }
 
-    var body: some View {
+    private var workspaceWithEditor: some View {
         calendarWorkspace
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
                 guard let editing = store.rowEditing, editing.isExpanded,
@@ -38,6 +40,27 @@ struct ContentView: View {
             .overlay {
                 TaskRowDismissalOverlay(editing: store.rowEditing, close: { closeRow() })
             }
+    }
+
+    private var presentsDaySheet: Binding<Bool> {
+        Binding(get: {
+            footerStore.rowEditing == nil && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+                automation.findResults == nil && automation.message == nil
+        }, set: { _ in })
+    }
+
+    private var daySheet: TaskDayNavigator {
+        let openDay: ((Date) -> Void)? = selectedTaskID == nil ? nil : { day in openPlannerDayFromLinkedTask(day) }
+        return TaskDayNavigator(store: footerStore, paging: dayPaging, controls: footerControls, openPlannerDay: openDay)
+    }
+
+    var body: some View {
+        workspaceWithEditor
+            .sheet(isPresented: presentsDaySheet, onDismiss: {
+                dayPaging.isCalendarVisible = false
+                if isRequestingCapture { beginCapture() }
+            }) { daySheet }
+            .onPreferenceChange(TaskDaySheetSuspended.self) { daySheetSuspended = $0 }
             .environment(\.taskRowActions, TaskRowActions(close: { closeRow() }))
     }
 
@@ -84,6 +107,12 @@ struct ContentView: View {
         }
     }
 
+    private var footerStore: TaskStore { selectedTaskID == nil ? store : linkedStore ?? store }
+
+    private var footerControls: TaskWorkspaceControls {
+        selectedTaskID == nil ? workspaceControls : TaskWorkspaceControls(workspace: nil, capture: capture)
+    }
+
     private var workspaceControls: TaskWorkspaceControls {
         TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture)
     }
@@ -109,7 +138,7 @@ struct ContentView: View {
                     }
                 }
                 .accessibilityIdentifier("projects-list")
-                .contentMargins(.bottom, TaskWorkspaceFooter.Metrics(geometry).footerHeight, for: .scrollContent)
+                .contentMargins(.bottom, TaskWorkspaceFooter.reservedHeight, for: .scrollContent)
                 .overlay(alignment: .bottom) {
                     TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry, controls: workspaceControls)
                 }
@@ -142,7 +171,8 @@ struct ContentView: View {
 
     @ViewBuilder private func taskDestination(_ id: UUID) -> some View {
         TaskLinkedTaskList(source: store, taskID: id, dayPaging: dayPaging,
-                           workspaceControls: TaskWorkspaceControls(workspace: nil, capture: capture), openPlannerDay: openPlannerDayFromLinkedTask)
+                           workspaceControls: TaskWorkspaceControls(workspace: nil, capture: capture),
+                           openPlannerDay: openPlannerDayFromLinkedTask, onStoreAppear: { linkedStore = $0 })
             .id(linkedTaskPresentationID)
     }
 
@@ -349,7 +379,12 @@ struct ContentView: View {
 
     private func capture() {
         guard !isRequestingCapture else { return }
+        let dismissSheet = presentsDaySheet.wrappedValue
         isRequestingCapture = true
+        if !dismissSheet { beginCapture() }
+    }
+
+    private func beginCapture() {
         if store.rowEditing == nil {
             selectedTaskID = nil
             if isProjectWorkspace {

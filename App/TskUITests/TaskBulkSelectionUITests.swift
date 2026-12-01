@@ -27,11 +27,12 @@ import XCTest
         let collapsedFrame = pill.frame
         let menu = app.buttons["workspace-menu"].frame
         let capture = app.buttons["new-task"].frame
-        let width = min(app.frame.width, 440)
-        XCTAssertEqual(collapsedFrame.width, width * 0.545, accuracy: 3)
-        XCTAssertEqual(collapsedFrame.minX - menu.maxX, width / 30, accuracy: 1)
-        XCTAssertEqual(capture.minX - collapsedFrame.maxX, width / 30, accuracy: 1)
-        XCTAssertEqual(app.frame.maxY - collapsedFrame.maxY, width / 14, accuracy: 2)
+        XCTAssertGreaterThan(collapsedFrame.width, app.frame.width / 2)
+        XCTAssertEqual(collapsedFrame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertEqual(collapsedFrame.midY, menu.midY, accuracy: 1)
+        XCTAssertEqual(collapsedFrame.midY, capture.midY, accuracy: 1)
+        XCTAssertGreaterThan(menu.minX, 0)
+        XCTAssertGreaterThan(collapsedFrame.minY, app.frame.maxY * 0.85)
         XCTAssertFalse(pill.frame.intersects(app.buttons["New task"].frame))
         XCTAssertTrue(thirdRow.waitForExistence(timeout: 10))
         XCTAssertLessThan(firstSlot.frame.maxX, firstRow.frame.minX)
@@ -55,9 +56,13 @@ import XCTest
                         withVelocity: .slow, thenHoldForDuration: 0.5)
         XCTAssertFalse(app.otherElements["planner-month-calendar"].exists)
         XCTAssertEqual(pill.frame, collapsedFrame)
-        expandPlannerCalendar(app)
+        startPull.press(forDuration: 0.05, thenDragTo: startPull.withOffset(CGVector(dx: 0, dy: -350)),
+                        withVelocity: .slow, thenHoldForDuration: 0.6)
         let calendar = app.otherElements["planner-month-calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(calendar.frame.minY, app.frame.midY)
+        XCTAssertEqual(pill.frame.midX, collapsedFrame.midX, accuracy: 1)
+        XCTAssertLessThan(pill.frame.maxY, collapsedFrame.minY)
         captureSelectionEvidence("Upward swipe opens the calendar sheet", app: app)
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: settings.midX, dy: settings.midY)).tap()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
@@ -88,6 +93,7 @@ import XCTest
         XCTAssertTrue(app.buttons["planner-date-" + next].waitForExistence(timeout: 5))
         calendar.swipeDown()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(pill.frame, collapsedFrame)
         assertPlannerDay(next, app: app)
         pill.press(forDuration: 0.7)
         assertPlannerDay(day, app: app)

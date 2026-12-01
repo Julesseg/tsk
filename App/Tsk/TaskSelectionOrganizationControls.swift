@@ -50,6 +50,7 @@ struct TaskSelectionOrganizationControls: View {
             }
             .selectionControl(.priority, value: priorityValue)
         }
+        .preference(key: TaskDaySheetSuspended.self, value: isCreatingProject || isChoosingTag)
         .buttonStyle(.plain)
         .sheet(isPresented: $isCreatingProject) {
             NavigationStack {

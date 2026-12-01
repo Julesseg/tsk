@@ -21,7 +21,7 @@ struct TaskListView: View {
         let keyboardInset = keyboardOverlap(in: geometry.frame(in: .global))
         let isPickerClosed = store.selectionDateField == nil
         let showsNavigator = store.isDayPage || store.isSelectingTasks || workspaceControls != nil
-        let footerHeight = (showsNavigator ? TaskWorkspaceFooter.Metrics(geometry).footerHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
+        let footerHeight = (showsNavigator ? TaskWorkspaceFooter.reservedHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
         let extendsBehindHomeIndicator = store.isDayPage && store.rowEditing == nil

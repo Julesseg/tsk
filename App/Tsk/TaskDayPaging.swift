@@ -37,10 +37,9 @@ final class TaskDayPaging {
     private let animateSnap: Animate
     @ObservationIgnored private var sourceDay: Date?
 
-    var calendarSource: Namespace.ID? {
-        didSet { if calendarSource != nil { pendingJump = nil } }
+    var isCalendarVisible = false {
+        didSet { if isCalendarVisible { pendingJump = nil } }
     }
-    var isCalendarVisible: Bool { calendarSource != nil }
     @ObservationIgnored var navigatorBounds = CGRect.zero
     var pages: [Date: [TaskRecord]] = [:]
     var calendars: [Date: TodayCalendarSnapshot] = [:]
