@@ -150,11 +150,17 @@ import XCTest
             let target = event(name, app)
             XCTAssertTrue(target.waitForExistence(timeout: 10))
             target.tap()
-            XCTAssertTrue(calendar.wait(for: .runningForeground, timeout: 10))
-            let welcome = calendar.buttons.matching(identifier: "Continue").allElementsBoundByIndex
-            if let button = welcome.first(where: { $0.isHittable }) { button.tap() }
+            XCTAssertTrue(calendar.wait(for: .runningForeground, timeout: 30), "Calendar must come to the foreground after tapping \(name)")
             let title = calendar.staticTexts.matching(identifier: "event-details-title-text")
                 .matching(NSPredicate(format: "label == %@", name)).firstMatch
+            let welcome = calendar.buttons.matching(identifier: "Continue")
+            var continueButton: XCUIElement?
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                continueButton = welcome.allElementsBoundByIndex.first { !$0.frame.isEmpty }
+                return continueButton != nil || title.exists
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Calendar must show onboarding or the requested event")
+            continueButton?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(title.waitForExistence(timeout: 5), "Calendar must open the event named \(name)")
             app.activate()
         }
