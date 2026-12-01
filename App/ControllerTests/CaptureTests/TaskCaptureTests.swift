@@ -264,7 +264,9 @@ private actor CaptureReplica: TaskReplica {
     store.selectedTaskIDs = [task.id]
     store.moveDay(by: -1)
     #expect(store.displayedDay == next)
-    #expect(!(await store.scheduleSelection(on: original)))
+    var calendarExpanded = true
+    await store.scheduleSelection(on: original) { calendarExpanded = false }
+    #expect(calendarExpanded)
     #expect(store.selectedTaskIDs == [task.id])
     #expect(store.isSelectingTasks)
     #expect(store.error != nil)
