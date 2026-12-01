@@ -40,6 +40,27 @@ extension XCTestCase {
         let buttons = app.navigationBars[title].buttons
         let back = buttons.matching(NSPredicate(format: "label IN %@", [previousTitle, "Back"])).firstMatch
         tapTaskControl(back, app: app, file: file, line: line)
+
+        let destination = app.navigationBars[previousTitle]
+        let historyLabel = NSPredicate(format: "label == %@ AND NOT (identifier IN %@)", previousTitle, ["BackButton", "workspace-settings"])
+        let historyButtons = app.buttons.matching(historyLabel)
+        let historyMenuItems = app.menuItems.matching(historyLabel)
+        var historyEntry: XCUIElement?
+        let responded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if destination.exists { return true }
+            historyEntry = historyButtons.allElementsBoundByIndex.first(where: \.isHittable)
+                ?? historyMenuItems.allElementsBoundByIndex.first(where: \.isHittable)
+            return historyEntry != nil
+        }, object: nil)
+        guard XCTWaiter.wait(for: [responded], timeout: 5) == .completed else {
+            recordTaskInteraction(app, detail: "Back from \(title) did not reveal \(previousTitle) or its history entry")
+            XCTFail("Back from \(title) must return to \(previousTitle)", file: file, line: line)
+            return
+        }
+        if let historyEntry {
+            tapTaskControl(historyEntry, app: app, file: file, line: line)
+            XCTAssertTrue(destination.waitForExistence(timeout: 5), "Back history must reopen \(previousTitle)", file: file, line: line)
+        }
     }
 
     func waitForTaskSave(_ app: XCUIApplication, row: XCUIElement, timeout: TimeInterval, editorID: String = "task-row-editor", file: StaticString = #filePath, line: UInt = #line) -> Bool {
