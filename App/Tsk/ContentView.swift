@@ -38,14 +38,6 @@ struct ContentView: View {
             .overlay {
                 TaskRowDismissalOverlay(editing: store.rowEditing, close: { closeRow() })
             }
-            .overlay {
-                if dayPaging.expanded {
-                    PlannerCalendarDismissal(paging: dayPaging) {
-                        dayPaging.expanded = false
-                    }
-                    .ignoresSafeArea(.container)
-                }
-            }
             .environment(\.taskRowActions, TaskRowActions(close: { closeRow() }))
     }
 
@@ -115,6 +107,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityIdentifier("projects-list")
             .contentMargins(.bottom, TaskDayPaging.collapsedNavigatorHeight, for: .scrollContent)
             .overlay {
                 GeometryReader { geometry in
@@ -122,7 +115,6 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
             }
-            .accessibilityIdentifier("projects-list")
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -425,43 +417,5 @@ struct TaskRowDismissalOverlay: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-    }
-}
-
-private struct PlannerCalendarDismissal: UIViewRepresentable {
-    let paging: TaskDayPaging
-    let dismiss: () -> Void
-
-    func makeUIView(context: Context) -> DismissButton {
-        let button = DismissButton()
-        button.accessibilityLabel = "Close month calendar"
-        button.accessibilityIdentifier = "dismiss-planner-calendar"
-        button.addTarget(button, action: #selector(DismissButton.closeCalendar), for: .touchUpInside)
-        return button
-    }
-
-    func updateUIView(_ button: DismissButton, context: Context) {
-        button.paging = paging
-        button.dismiss = dismiss
-    }
-
-    final class DismissButton: UIButton {
-        weak var paging: TaskDayPaging?
-        var dismiss: (() -> Void)?
-
-        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-            super.point(inside: point, with: event) && paging?.navigatorBounds.contains(convert(point, to: nil)) != true
-        }
-
-        override var accessibilityFrame: CGRect {
-            get {
-                guard let window, let paging else { return super.accessibilityFrame }
-                let top = convert(CGPoint(x: 0, y: paging.navigatorBounds.minY), from: window).y
-                return UIAccessibility.convertToScreenCoordinates(bounds.divided(atDistance: max(0, top), from: .minYEdge).slice, in: self)
-            }
-            set { super.accessibilityFrame = newValue }
-        }
-
-        @objc func closeCalendar() { dismiss?() }
     }
 }
