@@ -528,9 +528,9 @@ import XCTest
     }
 
     private func callback(_ host: XCUIApplication) throws -> [String: Any] {
-        let output = host.staticTexts["action-fixture-callback"]
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in output.exists && output.label != "No callback" }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 20), .completed)
+        let output = host.staticTexts.matching(identifier: "action-fixture-callback")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "tsk-action-fixture://")).firstMatch
+        XCTAssertTrue(output.waitForExistence(timeout: 20), "Expected the fixture to receive a callback URL")
         let url = try XCTUnwrap(URLComponents(string: output.label))
         XCTAssertEqual(url.queryItems?.filter { $0.name == "token" }.map(\.value), ["a+b", "second"])
         let result = try XCTUnwrap(url.queryItems?.first { $0.name == "result" }?.value)
