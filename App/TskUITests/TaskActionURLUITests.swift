@@ -213,7 +213,6 @@ import XCTest
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)
         capture("Failed callback delivery reports durable local success", app)
-        app.alerts.buttons["OK"].tap()
         app.terminate()
         app.launch()
         selectAllTasks(app)
