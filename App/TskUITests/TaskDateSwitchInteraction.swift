@@ -122,6 +122,12 @@ extension XCTestCase {
         }
     }
 
+    func pressTaskControl(_ element: XCUIElement, forDuration duration: TimeInterval, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        activateTaskControl(element, app: app, file: file, line: line) { _ in
+            element.press(forDuration: duration)
+        }
+    }
+
     func tapTaskControlAtCenter(_ element: XCUIElement, app: XCUIApplication, deadline: TimeInterval? = nil, requiresVisibleKeyboard: Bool = false, beforeSample: ((TimeInterval) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         activateTaskControl(element, app: app, deadline: deadline, beforeSample: beforeSample, keyboardRequirement: requiresVisibleKeyboard ? .visible : .dismissal, file: file, line: line) { geometry in
             app.coordinate(withNormalizedOffset: .zero)
