@@ -120,6 +120,7 @@ import XCTest
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = token
         app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
+        if app.state != .notRunning { app.terminate() }
         app.resetAuthorizationStatus(for: .calendar)
         app.launchEnvironment["TSK_TEST_CALENDAR_FIXTURE"] = token
         addTeardownBlock {
