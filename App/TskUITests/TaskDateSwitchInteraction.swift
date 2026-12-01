@@ -116,6 +116,17 @@ extension XCTestCase {
         }
     }
 
+    func setDatePickerTime(_ enabled: Bool, toggle: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), file: file, line: line)
+        if (toggle.value as? String == "1") != enabled {
+            let thumbs = toggle.switches.allElementsBoundByAccessibilityElement
+            XCTAssertLessThanOrEqual(thumbs.count, 1, file: file, line: line)
+            (thumbs.first ?? toggle).press(forDuration: 0.15)
+        }
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Expected the Set time switch to be " + (enabled ? "on" : "off"), file: file, line: line)
+    }
+
     func tapTaskControl(_ element: XCUIElement, app: XCUIApplication, deadline: TimeInterval? = nil, beforeSample: ((TimeInterval) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         activateTaskControl(element, app: app, deadline: deadline, beforeSample: beforeSample, file: file, line: line) { _ in
             element.tap()

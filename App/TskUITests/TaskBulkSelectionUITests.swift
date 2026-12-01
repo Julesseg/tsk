@@ -328,7 +328,7 @@ import XCTest
             app.buttons["selection-date-tomorrow"].tap()
             XCTAssertEqual(includeTime.value as? String, "0")
             XCTAssertFalse(time.exists)
-            setTime(true, toggle: includeTime)
+            setDatePickerTime(true, toggle: includeTime)
             XCTAssertTrue(time.waitForExistence(timeout: 5))
             XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
             XCTAssertLessThanOrEqual(includeTime.frame.maxY, time.frame.minY)
@@ -337,7 +337,7 @@ import XCTest
             app.buttons["selection-" + field].tap()
             XCTAssertTrue(time.waitForExistence(timeout: 5))
             XCTAssertEqual(includeTime.value as? String, "1")
-            setTime(false, toggle: includeTime)
+            setDatePickerTime(false, toggle: includeTime)
             XCTAssertTrue(time.waitForNonExistence(timeout: 5))
             XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
             captureSelectionEvidence("Bulk \(field) date without time", app: app)
@@ -443,19 +443,6 @@ import XCTest
             assertPlannerDay(value, app: app)
             XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
         }
-    }
-
-    private func setTime(_ enabled: Bool, toggle: XCUIElement) {
-        XCTAssertTrue(toggle.exists)
-        let thumb = toggle.switches.firstMatch
-        if thumb.exists {
-            thumb.coordinate(withNormalizedOffset: CGVector(dx: enabled ? 0.28 : 0.72, dy: 0.5)).tap()
-        } else {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                .withOffset(CGVector(dx: -25, dy: 0)).tap()
-        }
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
     }
 
     private func selectPair(_ app: XCUIApplication) {

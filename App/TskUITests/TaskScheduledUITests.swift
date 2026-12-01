@@ -330,7 +330,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertEqual(app.buttons["row-scheduled"].value as? String, untimed(Date(timeIntervalSince1970: Double(originalDay)!)))
         openTaskRowParameter("scheduled", app: app)
         XCTAssertTrue(app.datePickers["scheduled-picker"].waitForExistence(timeout: 5))
-        setScheduledTime(true, app: app)
+        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
         let picker = app.datePickers["scheduled-picker"]
         let toggle = app.switches["scheduled-has-time"].firstMatch
         let timeControl = app.datePickers["scheduled-time-picker"]
@@ -354,7 +354,7 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertTrue(midnightRow.waitForExistence(timeout: 10))
         midnightRow.tap()
         openTaskRowParameter("scheduled", app: app)
-        setScheduledTime(true, app: app)
+        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
         capture("Explicit midnight selected in the inline editor", app: app)
         app.buttons["close-row-parameter"].tap()
         closeTaskRow(app)
@@ -404,18 +404,6 @@ final class TaskScheduledUITests: XCTestCase {
         openTaskRowParameter("scheduled", app: app)
         XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
         capture("Untimed capture survives relaunch", app: app)
-    }
-
-    private func setScheduledTime(_ enabled: Bool, app: XCUIApplication) {
-        let toggle = app.switches["scheduled-has-time"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        if (toggle.value as? String == "1") != enabled {
-            let thumbs = toggle.switches.allElementsBoundByAccessibilityElement
-            XCTAssertLessThanOrEqual(thumbs.count, 1)
-            (thumbs.first ?? toggle).press(forDuration: 0.15)
-        }
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
     }
 
     private func capture(_ name: String, app: XCUIApplication) {
