@@ -27,7 +27,7 @@ PARTITIONS = {
         'TaskNavigationUITests/testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft',
     ),
     'planner': (
-        'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndRestoresHoursAndVisibility',
+        'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndAppliesHoursAndVisibility',
         'CalendarPresentationUITests/testLocalCalendarEventHandoff',
         'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',

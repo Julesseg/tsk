@@ -340,12 +340,14 @@ extension XCTestCase {
         XCTAssertTrue(ready, "Text input has no keyboard: \(element)", file: file, line: line)
     }
 
-    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, keyboardTimeout: TimeInterval = 5, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        focusTaskText(element, app: app, keyboardTimeout: keyboardTimeout, prepareKeyboard: prepareKeyboard, file: file, line: line)
-        let previous = element.value as? String ?? ""
-        if !previous.isEmpty && previous != element.placeholderValue {
-            switch selection {
-            case .editMenu:
+    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        switch selection {
+        case .paragraph:
+            element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        case .editMenu:
+            focusTaskText(element, app: app, prepareKeyboard: prepareKeyboard, file: file, line: line)
+            let previous = element.value as? String ?? ""
+            if !previous.isEmpty && previous != element.placeholderValue {
                 element.press(forDuration: 1.1)
                 let started = ProcessInfo.processInfo.systemUptime
                 let deadline = started + 5
@@ -404,8 +406,6 @@ extension XCTestCase {
                 let origin = selectAll.ancestorFrames[0]
                 app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: selectAll.frame.midX - origin.minX, dy: selectAll.frame.midY - origin.minY)).tap()
-            case .paragraph:
-                element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
             }
         }
         element.typeText(XCUIKeyboardKey.delete.rawValue)

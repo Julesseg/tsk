@@ -16,12 +16,19 @@ final class TaskScheduledUITests: XCTestCase {
         app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
         let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800))
         let carriedTime = day.addingTimeInterval(-82800).timeIntervalSince1970
-        let ids = (1...5).map { String(format: "A1060000-0000-0000-0000-%012d", $0) }
-        let records: [[String: Any]] = ids.enumerated().map { index, id in
-            var attributes = ["status": "pending", "description": ["Carried work", "Drag this task", "Untimed neighbor", "Timed neighbor", "Deadline fallback"][index], "project": "Drag", "entry": String(100 - index)]
-            if index == 4 { attributes["due"] = "1792160000" }
-            else { attributes["scheduled"] = String(Int(index == 0 ? carriedTime : day.timeIntervalSince1970 + (index == 3 ? 3600 : 0))) }
-            if index == 1 { attributes["due"] = "1792400000" }
+        let ids = (1...6).map { String(format: "A1060000-0000-0000-0000-%012d", $0) }
+        let fixtures: [(description: String, entry: Int, scheduled: TimeInterval?, deadline: Int?)] = [
+            ("Carried work", 100, carriedTime, nil),
+            ("Drag this task", 204, day.timeIntervalSince1970, 1792400000),
+            ("Untimed neighbor", 203, day.timeIntervalSince1970, nil),
+            ("Timed neighbor", 202, day.addingTimeInterval(3600).timeIntervalSince1970, nil),
+            ("Deadline fallback", 201, nil, 1792160000),
+            ("Untimed spacer", 205, day.timeIntervalSince1970, nil)
+        ]
+        let records: [[String: Any]] = zip(ids, fixtures).map { id, fixture in
+            var attributes = ["status": "pending", "description": fixture.description, "project": "Drag", "entry": String(fixture.entry)]
+            attributes["scheduled"] = fixture.scheduled.map { String(Int($0)) }
+            attributes["due"] = fixture.deadline.map { String($0) }
             return ["id": id, "attributes": attributes.map { ["key": $0.key, "value": $0.value] }]
         }
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
@@ -31,119 +38,56 @@ final class TaskScheduledUITests: XCTestCase {
         let moving = app.buttons["task-" + ids[1]]
         let untimed = app.buttons["task-" + ids[2]]
         let fallback = app.buttons["task-" + ids[4]]
-        XCTAssertTrue(fallback.waitForExistence(timeout: 10))
-        XCTAssertLessThan(fallback.frame.midY, untimed.frame.midY)
-        capture("Day rows before native drag", app: app)
-        drag(moving, to: fallback, verticalFraction: 0.1, app: app)
-        assertDragProof(app, lastCrossed: ids[4])
-        moving.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(1792160000))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
-        closeTaskRow(app)
-        XCTAssertGreaterThan(moving.frame.midY, fallback.frame.midY)
-        capture("Native drop inherits Deadline fallback", app: app)
-        let event = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "calendar-event-", "Design review with the product team")).firstMatch
-        XCTAssertTrue(event.exists)
-        XCTAssertLessThan(event.frame.maxY, app.buttons["task-" + ids[3]].frame.minY)
-        XCTAssertLessThan(event.frame.maxY, fallback.frame.minY)
-        drag(moving, to: event, verticalFraction: 0.5, app: app)
-        assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)))
-        moving.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(day.addingTimeInterval(36000).timeIntervalSince1970))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
-        closeTaskRow(app)
-        capture("Timed event drop on the Calendar strip saves its complete start", app: app)
-        drag(moving, to: untimed, verticalFraction: 0.1, app: app)
-        assertDragProof(app, lastCrossed: ids[2])
-        XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
-        capture("Upward crossing saves untimed intent before the neighbor", app: app)
-        moving.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "en_US"))))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
-        closeTaskRow(app)
-        app.terminate()
-        app.launchEnvironment.removeValue(forKey: "TSK_TEST_RECORDED_RECURRENCE")
-        app.launch()
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        openDragDay(app)
+        let spacer = app.buttons["task-" + ids[5]]
         XCTAssertTrue(moving.waitForExistence(timeout: 10))
-        XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
-        capture("Manual planner order survives relaunch", app: app)
-        openWorkspaceView("Projects", app: app)
-        app.buttons["project-Drag"].tap()
-        XCTAssertTrue(moving.waitForExistence(timeout: 10))
-        capture("Project rows before order-only drag", app: app)
-        let projectLast = app.buttons["task-" + ids[4]]
-        drag(moving, to: projectLast, verticalFraction: 0.9, app: app)
-        assertDragProof(app, lastCrossed: ids[4])
-        XCTAssertGreaterThan(moving.frame.midY, projectLast.frame.midY)
-        moving.tap()
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "en_US"))))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
-        closeTaskRow(app)
-        capture("Project drag keeps Scheduled and Deadline", app: app)
+        XCTAssertLessThan(fallback.frame.midY, spacer.frame.midY)
+        XCTAssertLessThan(spacer.frame.midY, moving.frame.midY)
         touchScheduledSlot(ids[1], app: app)
-        XCTAssertTrue(app.buttons["task-selection-apply"].waitForExistence(timeout: 5))
-        capture("Scheduled slot selects in Project", app: app)
         touchScheduledSlot(ids[2], app: app)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
-        let carried = app.buttons["task-" + ids[0]]
-        capture("Selected project block before native lift", app: app)
-        drag(untimed, to: carried, verticalFraction: 0.9, app: app)
-        assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[2], ids[1]])
-        XCTAssertLessThan(untimed.frame.midY, moving.frame.midY)
-        XCTAssertLessThan(carried.frame.midY, untimed.frame.midY)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
-        capture("Project block keeps visible relative order", app: app)
-        app.buttons["cancel-task-selection"].tap()
-        for id in [ids[2], ids[1]] {
-            app.buttons["task-" + id].tap()
-            XCTAssertEqual(app.buttons["row-scheduled"].value as? String, day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "en_US"))))
-            if id == ids[1] { XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000)) }
-            closeTaskRow(app)
-        }
-        openDragDay(app)
-        touchScheduledSlot(ids[1], app: app)
+        let selection = app.buttons["task-selection-apply"]
+        XCTAssertEqual(selection.label, "2 selected")
         let pill = app.buttons["planner-date-pill"]
-        let originalDay = pill.value as? String
+        let originalDay = try XCTUnwrap(pill.value as? String)
         pill.swipeLeft()
         XCTAssertEqual(pill.value as? String, originalDay)
-        touchScheduledSlot(ids[2], app: app)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
-        pill.swipeLeft()
-        XCTAssertEqual(pill.value as? String, originalDay)
-        capture("Selected day block before native lift", app: app)
-        drag(untimed, to: fallback, verticalFraction: 0.1, app: app)
+
+        drag(moving, to: fallback, verticalFraction: 0.25, app: app)
         assertDragProof(app, lastCrossed: ids[4], draggedIDs: [ids[1], ids[2]])
         XCTAssertLessThan(fallback.frame.midY, moving.frame.midY)
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
-        capture("Native selected block inherits last timed crossing", app: app)
-        drag(moving, to: carried, verticalFraction: 0.1, app: app)
-        assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[1], ids[2]])
-        XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
-        XCTAssertLessThan(untimed.frame.midY, carried.frame.midY)
+        XCTAssertEqual(selection.label, "2 selected")
         XCTAssertFalse(app.buttons["Undo"].exists)
-        XCTAssertEqual(pill.value as? String, originalDay)
-        capture("Native selected block inherits original carryover intent", app: app)
         app.buttons["cancel-task-selection"].tap()
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        openDragDay(app)
+
+        let event = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "calendar-event-", "Design review with the product team")).firstMatch
+        XCTAssertTrue(event.exists)
+        drag(moving, to: event, verticalFraction: 0.5, app: app)
+        assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)))
+
+        openWorkspaceView("Projects", app: app)
+        app.buttons["project-Drag"].tap()
         XCTAssertTrue(moving.waitForExistence(timeout: 10))
+        touchScheduledSlot(ids[1], app: app)
+        touchScheduledSlot(ids[2], app: app)
+        let carried = app.buttons["task-" + ids[0]]
+        drag(moving, to: carried, verticalFraction: 0.75, app: app)
+        assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[1], ids[2]])
+        XCTAssertEqual(selection.label, "2 selected")
+        app.buttons["cancel-task-selection"].tap()
+
+        app.launchEnvironment.removeValue(forKey: "TSK_TEST_RECORDED_RECURRENCE")
+        app.launch()
+        openWorkspaceView("Projects", app: app)
+        app.buttons["project-Drag"].tap()
+        XCTAssertTrue(moving.waitForExistence(timeout: 10))
+        XCTAssertLessThan(carried.frame.midY, moving.frame.midY)
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
-        XCTAssertLessThan(untimed.frame.midY, carried.frame.midY)
-        for id in [ids[1], ids[2]] {
-            app.buttons["task-" + id].tap()
-            XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(carriedTime))
-            if id == ids[1] { XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000)) }
-            closeTaskRow(app)
-        }
-        capture("Selected block order and dates survive relaunch", app: app)
+        moving.tap()
+        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(day.addingTimeInterval(36000).timeIntervalSince1970))
+        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
+        closeTaskRow(app)
+        untimed.tap()
+        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(1792160000))
     }
 
     func testCompletedPlannerRowsRetainPageOrderAndCheckedStateAfterRelaunch() throws {

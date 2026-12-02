@@ -33,7 +33,7 @@ struct TaskStorageRootView: View {
         .onChange(of: store == nil) { _, missing in
             if !missing, let store { Task { await automation.executePending(in: store) } }
         }
-        .modifier(TaskActionMessage(controller: automation, isActive: store?.presentedTaskPanels.isEmpty != false && store?.rowEditing?.parameter == nil))
+        .modifier(TaskActionMessage(controller: automation, isActive: automation.findResults == nil && store?.presentedTaskPanels.isEmpty != false && store?.rowEditing?.parameter == nil))
         .sheet(item: $automation.findResults) { results in
             if let store { TaskFindResultsView(results: results, store: store)
                     .modifier(TaskActionMessage(controller: automation, isActive: store.presentedTaskPanels.isEmpty)) }

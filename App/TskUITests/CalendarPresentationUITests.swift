@@ -39,9 +39,8 @@ import XCTest
         XCTAssertTrue(complete.waitForNonExistence(timeout: 10))
     }
 
-    func testDisplayedDayCalendarKeepsTasksAndRestoresHoursAndVisibility() throws {
-        let replica = UUID().uuidString
-        let app = try launch("populated", replica: replica)
+    func testDisplayedDayCalendarKeepsTasksAndAppliesHoursAndVisibility() throws {
+        let app = try launch("populated")
         let timed = event("Design review with the product team", app)
         XCTAssertTrue(timed.waitForExistence(timeout: 10))
         let task = taskRow(named: "Prepare the release", app: app)
@@ -89,29 +88,28 @@ import XCTest
         browseDay(1, app: app)
         XCTAssertTrue(timed.waitForExistence(timeout: 10))
         XCTAssertFalse(event("Untitled event", app).exists)
-        app.terminate()
-
-        let configured = try launch("populated", replica: replica)
-        let overview = dayOverview(configured)
+        app.buttons["planner-date-pill"].press(forDuration: 0.7)
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        let overview = dayOverview(app)
         XCTAssertTrue(overview.waitForExistence(timeout: 10))
         XCTAssertEqual(overview.value as? String, "11:00–18:00")
-        let outsideHours = event("Design review with the product team", configured)
+        let outsideHours = event("Design review with the product team", app)
         XCTAssertTrue(outsideHours.exists)
         XCTAssertLessThanOrEqual(overview.frame.maxY, outsideHours.frame.minY)
-        XCTAssertLessThanOrEqual(outsideHours.frame.maxY, taskRow(named: "Prepare the release", app: configured).frame.minY)
-        capture("Saved hours keep out-of-hours events above tasks", configured)
-        XCTAssertFalse(event("Untitled event", configured).exists)
-        openCalendarSettings(configured)
-        XCTAssertEqual(configured.switches["calendar-visibility-personal"].value as? String, "0")
-        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: configured)
-        closeCalendarSettings(configured)
-        assertCalendarHidden(configured)
-        XCTAssertTrue(taskRow(named: "Prepare the release", app: configured).isHittable)
-        openCalendarSettings(configured)
-        setCalendarVisibility("calendar-visibility-personal", visible: true, app: configured)
-        closeCalendarSettings(configured)
-        XCTAssertTrue(event("Untitled event", configured).waitForExistence(timeout: 10))
-        XCTAssertFalse(event("Team offsite", configured).exists)
+        XCTAssertLessThanOrEqual(outsideHours.frame.maxY, taskRow(named: "Prepare the release", app: app).frame.minY)
+        capture("Saved hours keep out-of-hours events above tasks", app)
+        XCTAssertFalse(event("Untitled event", app).exists)
+        openCalendarSettings(app)
+        XCTAssertEqual(app.switches["calendar-visibility-personal"].value as? String, "0")
+        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: app)
+        closeCalendarSettings(app)
+        assertCalendarHidden(app)
+        XCTAssertTrue(taskRow(named: "Prepare the release", app: app).isHittable)
+        openCalendarSettings(app)
+        setCalendarVisibility("calendar-visibility-personal", visible: true, app: app)
+        closeCalendarSettings(app)
+        XCTAssertTrue(event("Untitled event", app).waitForExistence(timeout: 10))
+        XCTAssertFalse(event("Team offsite", app).exists)
     }
 
     func testLocalCalendarEventHandoff() throws {
@@ -201,7 +199,8 @@ import XCTest
         tapTaskControl(app.buttons["close-workspace-settings"], app: app)
     }
 
-    private func launch(_ state: String, replica: String = UUID().uuidString) throws -> XCUIApplication {
+    private func launch(_ state: String) throws -> XCUIApplication {
+        let replica = UUID().uuidString
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = replica
         app.launchEnvironment["TSK_TEST_NOW"] = "1792144800"

@@ -296,6 +296,7 @@ fields and read-only filter compatibility remain preserved.
 
 Capture, bulk-date failure, row editing/supporting information/organization,
 series metadata, Scheduled edits and annotation persistence use direct Native readback.
+The Delete URL journey checks the deleted UUID in the existing replica after the installed caller receives both callbacks.
 The Complete URL journey checks the saved task in the Done list after a cold launch.
 After an undeliverable callback, it reads the same UUID from Native storage to verify
 the completed status and edited title.

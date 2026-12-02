@@ -290,20 +290,19 @@ import XCTest
         XCTAssertFalse(taskRow(named: "Must not save", app: app).exists)
     }
 
-    func testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen() throws {
+    func testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        let id = UUID().uuidString
+        let attributes = ["status": "pending", "description": "Delete callback", "project": "Travel", "tag_trip": ""]
+        let record: [String: Any] = ["id": id, "attributes": attributes.map { ["key": $0.key, "value": $0.value] }]
+        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: [record]), as: UTF8.self)
         app.launch()
-        selectAllTasks(app)
-        let host = try sendTaskURL(try actionURL(description: "Delete callback", extra: [URLQueryItem(name: "project", value: "Travel"), URLQueryItem(name: "tags", value: "trip")]))
-        let created = try taskCallback(host)
-        let task = try XCTUnwrap(created["task"] as? [String: Any])
-        let id = try XCTUnwrap(task["uuid"] as? String)
         try sendTaskURL("tsk://find?description=Delete%20callback&status=all")
         XCTAssertTrue(app.buttons["find-task-" + id].waitForExistence(timeout: 15))
         let url = "tsk://delete?id=" + id + "&x-success=tsk-action-fixture%3A%2F%2Fdone%3Ftoken%3Da%252Bb%26token%3Dsecond"
         for _ in 0..<2 {
-            try sendTaskURL(url)
+            let host = try sendTaskURL(url)
             let result = try taskCallback(host)
             XCTAssertEqual(result["success"] as? Bool, true)
             XCTAssertEqual(result["savedLocally"] as? Bool, true)
@@ -313,24 +312,19 @@ import XCTest
             XCTAssertEqual(deleted["project"] as? String, "Travel")
             XCTAssertEqual(deleted["tags"] as? [String], ["trip"])
         }
-        capture("Installed caller receives idempotent durable deletion result", host)
-        app.activate()
-        XCTAssertTrue(app.staticTexts["No matching tasks"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["find-task-" + id].exists)
-        capture("Existing Find results remove a task after URL deletion", app)
-        app.buttons["close-find-results"].tap()
-        try sendTaskURL("tsk://find?status=all&description=Delete%20callback&x-success=tsk-action-fixture%3A%2F%2Fdone%3Ftoken%3Da%252Bb%26token%3Dsecond")
-        let found = try taskCallback(host)
-        XCTAssertEqual((found["tasks"] as? [[String: Any]])?.count, 0)
         try sendTaskURL("tsk://open-task?id=" + id)
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.alerts.staticTexts["This task is no longer available."].exists)
         app.alerts.buttons["OK"].tap()
         XCTAssertFalse(app.textFields["task-description"].exists)
-        app.terminate()
-        app.launch()
-        selectAllTasks(app)
-        XCTAssertFalse(taskRow(named: "Delete callback", app: app).exists)
+        XCTAssertTrue(app.staticTexts["No matching tasks"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["find-task-" + id].exists)
+        app.buttons["close-find-results"].tap()
+        let host = try sendTaskURL("tsk://find?status=all&description=Delete%20callback&x-success=tsk-action-fixture%3A%2F%2Fdone%3Ftoken%3Da%252Bb%26token%3Dsecond")
+        let found = try taskCallback(host)
+        XCTAssertEqual((found["tasks"] as? [[String: Any]])?.count, 0)
+        let saved = try await storedTasks(app, checkpoint: "deleted")
+        XCTAssertEqual(saved[id]?["status"], "deleted")
     }
 
     func testSystemDeletePreservesInvalidLinkedDraftThenConfirmsWithoutOpeningDeletedEditor() throws {
