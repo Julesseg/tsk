@@ -13,19 +13,16 @@ import XCTest
     }
 
     func testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask() async throws {
-        let app = try launch(withNote: true)
+        let app = try launch(attributes: ["description": "", "annotation_1792144800": "Original note"])
         let title = expandTask(app)
-        focusTaskText(title, app: app)
-        title.typeKey("a", modifierFlags: .command)
-        title.typeText(XCUIKeyboardKey.delete.rawValue)
+        let existing = app.descendants(matching: .any)["row-note-annotation_1792144800"].firstMatch
+        XCTAssertTrue(revealTaskElement(existing, in: app.scrollViews["task-row-editor"], app: app))
+        replaceTaskText(existing, with: "Edited note")
         closeTaskRow(app)
         XCTAssertTrue(app.staticTexts["draft-error"].waitForExistence(timeout: 5))
         XCTAssertTrue(title.exists)
         replaceTaskText(title, with: "Release revised")
         dismissTaskRowKeyboard(app)
-        let existing = app.descendants(matching: .any)["row-note-annotation_1792144800"].firstMatch
-        XCTAssertTrue(revealTaskElement(existing, in: app.scrollViews["task-row-editor"], app: app))
-        replaceTaskText(existing, with: "Edited note")
         let note = app.descendants(matching: .any)["row-note-input"].firstMatch
         replaceTaskText(note, with: "Added note")
         dismissTaskRowKeyboard(app)
@@ -304,7 +301,7 @@ import XCTest
         return try XCTUnwrap(accepted, "The unique native Project menu must have two stable, visible samples")
     }
 
-    private func launch(onToday: Bool = false, largeText: Bool = false, withNote: Bool = false,
+    private func launch(onToday: Bool = false, largeText: Bool = false, attributes: [String: String] = [:],
                         isolated: Bool = false, projects: [String] = []) throws -> XCUIApplication {
         let app = taskTestApplication()
         app.launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
@@ -318,7 +315,7 @@ import XCTest
         }
         var task = ["description": "Prepare the release", "status": "pending", "project": "Release"]
         if onToday { task["scheduled"] = "1792144800" }
-        if withNote { task["annotation_1792144800"] = "Original note" }
+        task.merge(attributes) { _, seeded in seeded }
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             task["description"] = String(repeating: "Review the release and accessibility findings with the product team. ", count: 16)
