@@ -49,6 +49,14 @@ platform. The `App/` target is a thin SwiftUI layer over it, verified by the
 XCUITest suite. When implementing a feature, put the behavior in Core with unit
 tests first, then wire the UI on top.
 
+### UI test interactions
+
+When an interaction only prepares state for an assertion, prefer an existing
+fixture, public command, or accessibility action. For text replacement, focus
+the field, send Command-A, type the replacement, and verify the resulting value.
+Drive the actual gesture, menu, keyboard, or app-to-app handoff when that
+interaction is the behavior the test needs to prove.
+
 ### Text-size verification priorities
 
 Use standard Dynamic Type for UI work, screenshots and focused verification.
