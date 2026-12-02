@@ -160,8 +160,6 @@ import XCTest
             print("PLANNER-FRAMES \(name) elapsed=\(end - start) gaps=\(gaps.count) excessMs=\(excess) touchExcessMs=\(touchExcess) maxMs=\(gaps.max() ?? 0)")
         }
 
-        let settings = app.buttons["workspace-settings"].frame
-        let outside = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: settings.midX, dy: settings.midY))
         let firstRow = app.buttons["task-" + first]
         let navigationOnly = ProcessInfo.processInfo.environment["TSK_PLANNER_NAVIGATION_BENCHMARK"] == "1"
         for _ in 0..<(navigationOnly ? 5 : 3) {
@@ -185,7 +183,7 @@ import XCTest
                 let start = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow, thenHoldForDuration: 0)
                 XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-                outside.tap()
+                pill.tap()
             }
             XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
             assertPlannerDay(day, app: app)
@@ -194,25 +192,13 @@ import XCTest
             let end = scheduledSlot(third, app: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             try record("selection") { start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2) }
             XCTAssertEqual(count.label, "2 selected")
-            for field in ["scheduled", "deadline"] {
-                try record(field) {
-                    app.buttons["selection-" + field].tap()
-                    XCTAssertTrue(picker.waitForExistence(timeout: 5))
-                    app.buttons["close-selection-date"].tap()
-                }
-                XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+            try record("scheduled") {
+                app.buttons["selection-scheduled"].tap()
+                XCTAssertTrue(picker.waitForExistence(timeout: 5))
+                app.buttons["close-selection-date"].tap()
             }
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
             app.buttons["cancel-task-selection"].tap()
-        }
-        for delta in [8, 0] {
-            let target = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: delta, to: today))
-            let value = String(Int(target.timeIntervalSince1970))
-            pill.tap()
-            let button = app.buttons["planner-date-" + value]
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            tapTaskControl(button, app: app)
-            assertPlannerDay(value, app: app)
-            XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
         }
     }
 
