@@ -6,6 +6,8 @@ import UIKit
 }
 
 private struct ActionFixtureView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var pendingURL: URL?
     @State private var url = "tsk://add?description=Fixture"
     @State private var requestID = ""
     @State private var callback: URL?
@@ -20,28 +22,37 @@ private struct ActionFixtureView: View {
                 .accessibilityIdentifier("action-fixture-url")
             Button("Open task URL") {
                 guard let target = URL(string: url) else { delivery = "Invalid URL"; return }
-                callback = nil
-                UIApplication.shared.open(target) { accepted in
-                    Task { @MainActor in delivery = accepted ? "Delivered" : "Rejected" }
-                }
+                open(target)
             }.accessibilityIdentifier("action-fixture-open-" + requestID)
             Text(delivery).accessibilityIdentifier("action-fixture-delivery")
             if let callback {
                 Text("Received callback: \(callback.host ?? "")")
                     .accessibilityValue(callback.absoluteString)
-                    .accessibilityIdentifier("action-fixture-callback")
+                    .accessibilityIdentifier("action-fixture-callback-" + requestID)
             }
         }
         .padding()
         .onOpenURL { incoming in
-            guard incoming.host == "prepare" else { callback = incoming; return }
+            guard incoming.host == "send" else { callback = incoming; return }
             guard let target = URLComponents(url: incoming, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "url" })?.value,
-                  URL(string: target)?.scheme == "tsk" else { return }
+                  let action = URL(string: target), action.scheme == "tsk" else { return }
             url = target
             requestID = incoming.lastPathComponent
             callback = nil
-            delivery = "Ready"
+            pendingURL = action
+        }
+        .onChange(of: scenePhase == .active ? pendingURL : nil) { _, target in
+            guard let target else { return }
+            pendingURL = nil
+            open(target)
+        }
+    }
+
+    private func open(_ target: URL) {
+        callback = nil
+        UIApplication.shared.open(target) { accepted in
+            Task { @MainActor in delivery = accepted ? "Delivered" : "Rejected" }
         }
     }
 }
