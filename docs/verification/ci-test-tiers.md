@@ -7,12 +7,13 @@ commits. Documentation-only pushes to `main` use lightweight checks.
 The required iPhone check is `App · XCUITest (macOS)`.
 
 The [manifest](../../scripts/ui-test-selection.py) assigns each PR journey to one
-worker. The planner frame benchmark runs on demand. CI covers native menu focus
-and scroll retention with the two targeted Project-menu tests.
+worker. The planner frame benchmark and picker-motion check run on demand.
+CI covers native menu focus and scroll retention with the two targeted
+Project-menu tests.
 
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
-| Planner | 10 | Installed Add URL and caller callback, calendar display and recovery, occurrence completion, native dragging, Scheduled precision, selection and bulk edits |
+| Planner | 7 | Installed Add URL callback, calendar visibility, native dragging, timed midnight, sweep selection and scheduling, failed and successful bulk edits |
 | Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata and offline synchronization |
 
 The iPhone journeys exercise installed URL delivery, native controls, and visible
@@ -22,8 +23,9 @@ changes to the workspace. The following cases have cheaper owners.
 | --- | --- |
 | URL parsing, command validation, filtering, navigation destinations and callback payloads | Core action and navigation tests cover all seven commands. The iPhone round trip checks that an installed caller receives the new task’s UUID. |
 | Draft retention, return navigation, Find results after deletion and failed callback delivery | Host tests exercise the app’s URL controller and task store with an in-memory replica. |
-| Occurrence completion, missing targets and repeated deletion | Core action tests cover validation and idempotence. Native tests cover masks and persistence. iPhone retains the occurrence completion control and its failure feedback. |
+| Occurrence completion, missing targets and repeated deletion | Core action tests cover validation and idempotence. Native tests cover masks and persistence. Controller tests check the failed occurrence stays unchecked, and iPhone exercises the shared completion control. |
 | Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
+| Calendar read failure and retry | Controller tests keep the failure visible until an explicit retry and verify recovery. The iPhone test changes calendar visibility while a task stays usable. |
 | Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
 | Recurrence validation, series metadata propagation and offline persistence | Core and Native tests own the rule combinations and stored values. iPhone covers template creation, series preview/cancel/save, and the settings error that follows an unsuccessful sync. |
 
@@ -36,6 +38,10 @@ at accessibility text size. Earlier decisions are in the
 [consolidation record](test-suite-consolidation.md).
 
 ### Measuring planner interactions
+
+To check the bulk picker’s quick actions during a date change, select
+`TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary`
+with the iPhone runner.
 
 Use the same simulator, runtime, build settings and test source in both checkouts.
 Build the simulator bridge once per revision and supply the reserved simulator's
@@ -302,7 +308,7 @@ read-only, existing-storage mode and returns actual records to the XCTest assert
 It obtains the app's registered App Group path through simctl, preserves native
 admission locks, and never substitutes an in-app action or changes task data.
 Readback does not require app termination: the organization scenario keeps the
-app in the foreground for both persisted-value checks. Scenarios that verify
+app in the foreground for its persisted project check. Scenarios that verify
 relaunch behavior retain their explicit lifecycle steps.
 
 Requests and responses bind the run session, nonce, replica, method and checkpoint.
@@ -315,5 +321,5 @@ UI-specific presentation, validation, navigation, keyboard and system-delivery
 assertions remain. The editor-handoff bulk-selection method was explicitly retired
 by the user; bulk selection itself remains supported. The bulk-date apply/cancel/
 mixed-fields/relaunch UI journey was also retired by explicit user decision.
-Bulk-date product behavior, Core/Native checks, failed-Apply UI and PR
-picker-motion coverage remain.
+Bulk-date product behavior, Core/Native checks, failed-Apply UI and the on-demand
+picker-motion check remain.

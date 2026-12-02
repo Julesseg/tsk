@@ -10,11 +10,10 @@ import uuid
 
 
 CHECKPOINTS = {
-    'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['staged', 'organized', 'cleared'],
-    'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask': ['failed-apply'],
+    'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['organized'],
     'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion': ['edited', 'completed'],
     'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences': ['saved'],
-    'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist': ['saved'],
+    'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening': ['saved'],
     'TskUITests/testCaptureReviewCancelSaveAndRelaunch': ['saved'],
     'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist': ['saved'],
     'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening': ['tagged', 'cleared'],

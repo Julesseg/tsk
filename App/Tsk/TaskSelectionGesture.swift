@@ -103,8 +103,6 @@ final class TaskSelectionRecognizer: UIGestureRecognizer, UIGestureRecognizerDel
         scroll = scope?.list
         originalOffset = scroll?.contentOffset ?? .zero
         proof = TaskSelectionGestureProof()
-        proof.activationDuration = ProcessInfo.processInfo.systemUptime - touch.timestamp
-        proof.columnWidth = row.selectionSlot.width
         #endif
         feedback.prepare()
         state = .began
@@ -207,8 +205,6 @@ final class TaskSelectionRecognizer: UIGestureRecognizer, UIGestureRecognizerDel
 
 #if DEBUG
 private struct TaskSelectionGestureProof: Codable {
-    var activationDuration: TimeInterval = 0
-    var columnWidth: CGFloat = 0
     var selectedWhileTouchDown = false
     var maximumSelectedWhileTouchDown = 0
     var scrollingDisabled = false

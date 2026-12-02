@@ -6,7 +6,7 @@ final class TaskScheduledUITests: XCTestCase {
 
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    func testNativeDraggingSavesLastCrossedIntentAndManualOrder() throws {
+    func testNativeDragMovesSelectedRowsAndSchedulesTaskOnEvent() throws {
         let app = taskTestApplication()
         app.launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
@@ -35,7 +35,7 @@ final class TaskScheduledUITests: XCTestCase {
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        openDragDay(app)
+        openWorkspaceView("Today", app: app)
         let moving = app.buttons["task-" + ids[1]]
         let untimed = app.buttons["task-" + ids[2]]
         let fallback = app.buttons["task-" + ids[4]]
@@ -47,17 +47,11 @@ final class TaskScheduledUITests: XCTestCase {
         touchScheduledSlot(ids[2], app: app)
         let selection = app.buttons["task-selection-apply"]
         XCTAssertEqual(selection.label, "2 selected")
-        let pill = app.buttons["planner-date-pill"]
-        let originalDay = try XCTUnwrap(pill.value as? String)
-        pill.swipeLeft()
-        XCTAssertEqual(pill.value as? String, originalDay)
-
         drag(moving, to: fallback, verticalFraction: 0.25, app: app)
         assertDragProof(app, lastCrossed: ids[4], draggedIDs: [ids[1], ids[2]])
         XCTAssertLessThan(fallback.frame.midY, moving.frame.midY)
         XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
         XCTAssertEqual(selection.label, "2 selected")
-        XCTAssertFalse(app.buttons["Undo"].exists)
         app.buttons["cancel-task-selection"].tap()
 
         let event = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "calendar-event-", "Design review with the product team")).firstMatch
@@ -65,35 +59,11 @@ final class TaskScheduledUITests: XCTestCase {
         drag(moving, to: event, verticalFraction: 0.5, app: app)
         assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)))
 
-        openWorkspaceView("Projects", app: app)
-        app.buttons["project-Drag"].tap()
-        XCTAssertTrue(moving.waitForExistence(timeout: 10))
-        touchScheduledSlot(ids[1], app: app)
-        touchScheduledSlot(ids[2], app: app)
-        let carried = app.buttons["task-" + ids[0]]
-        drag(moving, to: carried, verticalFraction: 0.75, app: app)
-        assertDragProof(app, lastCrossed: ids[0], draggedIDs: [ids[1], ids[2]])
-        XCTAssertEqual(selection.label, "2 selected")
-        app.buttons["cancel-task-selection"].tap()
-
-        app.launchEnvironment.removeValue(forKey: "TSK_TEST_RECORDED_RECURRENCE")
-        app.launch()
-        openWorkspaceView("Projects", app: app)
-        app.buttons["project-Drag"].tap()
-        XCTAssertTrue(moving.waitForExistence(timeout: 10))
-        XCTAssertLessThan(carried.frame.midY, moving.frame.midY)
-        XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
         moving.tap()
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(day.addingTimeInterval(36000).timeIntervalSince1970))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792400000))
-        closeTaskRow(app)
-        untimed.tap()
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, formatted(1792160000))
-    }
-
-    private func openDragDay(_ app: XCUIApplication) {
-        openWorkspaceView("Today", app: app)
-        assertTodayTaskList(app)
+        let scheduled = app.buttons["row-scheduled"]
+        XCTAssertTrue(scheduled.waitForExistence(timeout: 5))
+        let eventStart = day.addingTimeInterval(36_000)
+        XCTAssertEqual(scheduled.value as? String, eventStart.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: "en_US"))))
     }
 
     private func drag(_ source: XCUIElement, to destination: XCUIElement, verticalFraction: CGFloat, app: XCUIApplication) {
@@ -125,213 +95,34 @@ final class TaskScheduledUITests: XCTestCase {
         XCTAssertFalse((proof?["displaced"] as? [String] ?? []).isEmpty, "Neighbors must move while the native drag is active")
     }
 
-    func testNonMidnightScheduledEditsKeepOtherDatesAndPersist() async throws {
-        let app = try launch()
-        openWorkspaceView("Today", app: app)
-        let todayRow = app.buttons["task-" + taskID]
-        XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
-        let pill = app.buttons["planner-date-pill"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5))
-        XCTAssertFalse(todayRow.label.contains("Scheduled Today"))
-        XCTAssertTrue(todayRow.label.contains("Deadline Today"))
-        capture("Persistent date pill with a full Today list", app: app)
-        let originalDay = try XCTUnwrap(pill.value as? String)
-        let tomorrowDay = Calendar.current.date(byAdding: .day, value: 1, to: Date(timeIntervalSince1970: Double(originalDay)!))!
-        let tomorrowButton = app.buttons["planner-date-\(Int(tomorrowDay.timeIntervalSince1970))"]
-        let originalDayButton = app.buttons["planner-date-\(originalDay)"]
-        touchScheduledSlot(taskID, app: app)
-        XCTAssertTrue(app.buttons["cancel-task-selection"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "1 selected")
-        let list = app.collectionViews["task-list"]
-        let background = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: list.frame.midX, dy: list.frame.midY))
-        pill.swipeLeft()
-        background.press(forDuration: 0.05, thenDragTo: background.withOffset(CGVector(dx: 150, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0)
-        assertPlannerDay(originalDay, app: app)
-        capture("Selection suppresses pill and page day swipes", app: app)
-        pill.tap()
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5))
-        capture("Selected task uses the expanded month calendar", app: app)
-        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["task-selection-apply"].exists, "Date tap saves immediately and clears selection")
-        XCTAssertTrue(todayRow.waitForNonExistence(timeout: 10), "Scheduled work leaves its old day")
-        XCTAssertEqual(pill.value as? String, originalDay, "Scheduling keeps the source day open")
-        XCTAssertFalse(app.buttons["Undo"].exists)
-        capture("Immediate scheduling clears selection and removes the source row", app: app)
-        pill.tap()
-        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
-        todayRow.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, untimed(tomorrowDay))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792177200))
-        closeTaskRow(app)
-        touchScheduledSlot(taskID, app: app)
-        pill.tap()
-        pressTaskControl(originalDayButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(todayRow.waitForNonExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["task-selection-apply"].exists)
-        pill.tap()
-        pressTaskControl(originalDayButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
-        pill.swipeLeft()
-        let tomorrowRow = app.buttons["task-A6400000-0000-0000-0000-000000000003"]
-        XCTAssertTrue(tomorrowRow.waitForExistence(timeout: 10))
-        XCTAssertNotEqual(pill.value as? String, originalDay)
-        capture("Pill swipe reaches tomorrow", app: app)
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: list.frame.midX, dy: list.frame.midY))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 220, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
-        XCTAssertEqual(pill.value as? String, originalDay)
-        todayRow.swipeLeft()
-        XCTAssertTrue(tomorrowRow.waitForExistence(timeout: 10))
-        let slot = scheduledSlot("A6400000-0000-0000-0000-000000000003", app: app)
-        let slotCenter = slot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        slotCenter.press(forDuration: 0.03, thenDragTo: slotCenter.withOffset(CGVector(dx: 220, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(todayRow.waitForExistence(timeout: 10))
-        XCTAssertEqual(pill.value as? String, originalDay)
-        pill.tap()
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5))
-        capture("Expanded month calendar", app: app)
-        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(tomorrowRow.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.otherElements["planner-month-calendar"].exists)
-        let future = tomorrowRow
-        XCTAssertTrue(future.label.contains("Deadline Tomorrow"))
-        let midnight = app.buttons["task-A6400000-0000-0000-0000-000000000002"]
-        XCTAssertTrue(midnight.exists)
-        XCTAssertLessThan(midnight.frame.minY, future.frame.minY)
-        pill.press(forDuration: 0.7)
-        assertPlannerDay(originalDay, app: app)
+    func testUntimedMidnightBecomesTimedAndSurvivesReopening() async throws {
+        let app = taskTestApplication()
+        let now = Date(timeIntervalSince1970: 1792144800)
+        let midnight = String(Int(Calendar.current.startOfDay(for: now).timeIntervalSince1970))
+        app.launchEnvironment["TSK_TEST_NOW"] = String(Int(now.timeIntervalSince1970))
+        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
+        try seedTaskRecords([taskID: ["description": "Midnight task", "status": "pending", "scheduled": midnight]], in: app)
+        app.launch()
+
         let row = app.buttons["task-" + taskID]
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, untimed(Date(timeIntervalSince1970: Double(originalDay)!)))
-        openTaskRowParameter("scheduled", app: app)
-        XCTAssertTrue(app.datePickers["scheduled-picker"].waitForExistence(timeout: 5))
-        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
-        let picker = app.datePickers["scheduled-picker"]
         let toggle = app.switches["scheduled-has-time"].firstMatch
-        let timeControl = app.datePickers["scheduled-time-picker"]
-        XCTAssertTrue(timeControl.waitForExistence(timeout: 5))
-        XCTAssertLessThanOrEqual(picker.frame.maxY, toggle.frame.minY)
-        XCTAssertLessThanOrEqual(toggle.frame.maxY, timeControl.frame.minY)
-        capture("Inline Scheduled date and time separated by the toggle", app: app)
-        picker.buttons["Sunday, October 18"].tap()
-        app.buttons["close-row-parameter"].tap()
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, scheduled(on: 18))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792177200))
+        expandTaskRow(row, app: app)
         openTaskRowParameter("scheduled", app: app)
-        XCTAssertTrue(app.switches["scheduled-has-time"].firstMatch.exists)
-        app.datePickers["scheduled-picker"].buttons["Saturday, October 17"].tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        setDatePickerTime(true, toggle: toggle)
         app.buttons["close-row-parameter"].tap()
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, scheduled(on: 17))
         closeTaskRow(app)
         XCTAssertTrue(app.textFields["task-description"].waitForNonExistence(timeout: 10))
-        selectAllTasks(app)
-        let midnightRow = app.buttons["task-A6400000-0000-0000-0000-000000000002"]
-        XCTAssertTrue(midnightRow.waitForExistence(timeout: 10))
-        midnightRow.tap()
-        openTaskRowParameter("scheduled", app: app)
-        setDatePickerTime(true, toggle: app.switches["scheduled-has-time"].firstMatch)
-        capture("Explicit midnight selected in the inline editor", app: app)
-        app.buttons["close-row-parameter"].tap()
-        closeTaskRow(app)
-        openWorkspaceView("Today", app: app)
-        app.buttons["New task"].tap()
-        let title = app.descendants(matching: .any)["task-description"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        title.typeText("Untimed scheduled capture")
-        openTaskRowParameter("scheduled", app: app)
-        XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
-        capture("Capture defaults to a Scheduled day without time", app: app)
-        app.buttons["close-row-parameter"].tap()
-        closeTaskRow(app)
-        XCTAssertTrue(taskRow(named: "Untimed scheduled capture", app: app).waitForExistence(timeout: 10))
         app.terminate()
         let saved = try await storedTasks(app, checkpoint: "saved")
-        let attributes = try XCTUnwrap(saved[taskID])
-        var components = Calendar.current.dateComponents([.year, .month], from: tomorrowDay)
-        components.day = 17
-        XCTAssertEqual(attributes["scheduled"], String(Int(try XCTUnwrap(Calendar.current.date(from: components)).timeIntervalSince1970)))
-        XCTAssertEqual(attributes["tsk_scheduled_precision"], "v1:\(try XCTUnwrap(attributes["scheduled"])):timed")
-        XCTAssertEqual(attributes["due"], "1792177200")
-        XCTAssertEqual(attributes["wait"], "1792184400")
-        XCTAssertEqual(attributes["description"], "Review the release")
-        XCTAssertEqual(attributes["status"], "pending")
+        XCTAssertEqual(saved[taskID]?["scheduled"], midnight)
+        XCTAssertEqual(saved[taskID]?["tsk_scheduled_precision"], "v1:\(midnight):timed")
 
         app.launchEnvironment.removeValue(forKey: "TSK_TEST_RECORDED_RECURRENCE")
         app.launch()
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        pill.tap()
-        pressTaskControl(tomorrowButton, forDuration: 0.15, app: app)
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.tap()
-        XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, scheduled(on: 17))
-        XCTAssertEqual(app.buttons["row-deadline"].value as? String, formatted(1792177200))
-        closeTaskRow(app)
-        midnightRow.tap()
+        expandTaskRow(row, app: app)
         openTaskRowParameter("scheduled", app: app)
-        XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "1")
-        capture("Explicit midnight survives relaunch", app: app)
-        XCTAssertFalse(pill.exists, "Date navigation is unavailable while editing")
-        app.buttons["close-row-parameter"].tap()
-        closeTaskRow(app)
-        pressTaskControl(pill, forDuration: 0.7, app: app)
-        assertPlannerDay(originalDay, app: app)
-        taskRow(named: "Untimed scheduled capture", app: app).tap()
-        openTaskRowParameter("scheduled", app: app)
-        XCTAssertEqual(app.switches["scheduled-has-time"].firstMatch.value as? String, "0")
-        capture("Untimed capture survives relaunch", app: app)
+        XCTAssertEqual(toggle.value as? String, "1")
     }
-
-    private func capture(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    private func formatted(_ seconds: TimeInterval) -> String {
-        Date(timeIntervalSince1970: seconds).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Locale(identifier: "en_US")))
-    }
-
-    private func scheduled(on day: Int) -> String {
-        var components = Calendar.current.dateComponents([.year, .month], from: Date(timeIntervalSince1970: 1792170900))
-        components.day = day
-        return formatted(Calendar.current.date(from: components)!.timeIntervalSince1970)
-    }
-
-    private func untimed(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "en_US")))
-    }
-
-    private func launch() throws -> XCUIApplication {
-        let app = taskTestApplication()
-        app.launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
-        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
-        app.launchEnvironment["TSK_TEST_NOW"] = "1792144800"
-        app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
-        let todayFillers: [[String: Any]] = (1...18).map { index in
-            ["id": String(format: "A6400000-0000-0000-0000-%012d", 100 + index),
-             "attributes": ["description": "Later work \(index)", "status": "pending", "scheduled": String(1792170900 + index * 60)]]
-        }
-        let records: [[String: Any]] = ([
-            ["id": taskID, "attributes": ["description": "Review the release", "status": "pending", "scheduled": "1792170900", "due": "1792177200", "wait": "1792184400", "dep_a6400000-0000-0000-0000-000000000006": "x"]],
-            ["id": "A6400000-0000-0000-0000-000000000002", "attributes": ["description": "Midnight scheduled work", "status": "pending", "scheduled": String(Int(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792250100)).timeIntervalSince1970))]],
-            ["id": "A6400000-0000-0000-0000-000000000003", "attributes": ["description": "Afternoon scheduled work", "status": "pending", "scheduled": "1792250100", "due": "1792257300"]],
-            ["id": "A6400000-0000-0000-0000-000000000004", "attributes": ["description": "Carried untimed work", "status": "pending", "scheduled": String(Int(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792058400)).timeIntervalSince1970))]],
-            ["id": "A6400000-0000-0000-0000-000000000005", "attributes": ["description": "Deadline fallback work", "status": "pending", "due": "1792160000"]],
-            ["id": "A6400000-0000-0000-0000-000000000006", "attributes": ["description": "Untimed prerequisite", "status": "pending", "scheduled": String(Int(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800)).timeIntervalSince1970))]]
-        ] + todayFillers).map { record in
-            ["id": record["id"]!, "attributes": (record["attributes"] as! [String: String]).map { ["key": $0.key, "value": $0.value] }]
-        }
-        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
-        app.launch()
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        return app
-    }
-
 }

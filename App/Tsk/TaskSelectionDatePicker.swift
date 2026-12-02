@@ -164,7 +164,6 @@ private struct TaskSelectionMotionProbe: UIViewRepresentable {
         private var previousY: CGFloat?
         private var baselineY: CGFloat = 0
         private var maximumDrift: CGFloat = 0
-        private var changes = 0
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -194,14 +193,13 @@ private struct TaskSelectionMotionProbe: UIViewRepresentable {
             if ready, operation != lastOperation, let previousY {
                 baselineY = previousY
                 changed = display.timestamp
-                changes += 1
             }
             if ready, changed > 0, display.timestamp - changed < 0.8 {
                 maximumDrift = max(maximumDrift, abs(y - baselineY))
             }
             lastOperation = operation
             previousY = y
-            let proof: [String: Any] = ["ready": ready, "changes": changes, "maximumVerticalDrift": maximumDrift]
+            let proof: [String: Any] = ["ready": ready, "settled": changed > 0 && display.timestamp - changed >= 0.8, "maximumVerticalDrift": maximumDrift]
             if let data = try? JSONSerialization.data(withJSONObject: proof) {
                 accessibilityValue = String(decoding: data, as: UTF8.self)
             }

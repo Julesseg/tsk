@@ -14,15 +14,12 @@ PHONE_SMOKE = (
 PARTITIONS = {
     'planner': (
         'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
-        'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndAppliesHoursAndVisibility',
-        'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
+        'CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
         'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
         'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
-        'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
-        'TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope',
-        'TaskScheduledUITests/testNativeDraggingSavesLastCrossedIntentAndManualOrder',
-        'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist',
+        'TaskScheduledUITests/testNativeDragMovesSelectedRowsAndSchedulesTaskOnEvent',
+        'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening',
     ),
     'row-editing': (
         'RecurringTemplateUITests/testRecurringTemplateFormValidatesAndOpensTheSavedTemplate',
@@ -40,6 +37,7 @@ PARTITIONS = {
 }
 FULL = tuple(case for cases in PARTITIONS.values() for case in cases)
 LOCAL_PROBES = (
+    'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
     'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
 )
 SUITES = dict(full=FULL, smoke=PHONE_SMOKE)

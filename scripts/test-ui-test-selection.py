@@ -24,9 +24,10 @@ class SelectionTests(unittest.TestCase):
         })
         self.assertTrue(all(item.count("/") == 2 for item in filters))
 
-    def test_full_covers_every_journey_except_the_local_benchmark(self):
+    def test_full_covers_every_journey_except_on_demand_probes(self):
         full = selection.selected_methods(selection.selection("full", "iPhone"))
         probes = {
+            "TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary",
             "TskUITests/TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals",
         }
         self.assertEqual(full, selection.test_methods() - probes)
@@ -91,7 +92,7 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(selection.requires_action_fixture(["-only-testing:TskUITests/TaskActionURLUITests"]))
 
 
-RUNNER_CASE = "-only-testing:TskUITests/TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope"
+RUNNER_CASE = "-only-testing:TskUITests/CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable"
 
 
 class RunnerTests(unittest.TestCase):
