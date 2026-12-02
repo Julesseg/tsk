@@ -10,8 +10,6 @@ import uuid
 
 
 CHECKPOINTS = {
-    'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen': ['deleted'],
-    'TaskActionURLUITests/testCompleteURLRevealsSavedTaskAndReportsUndeliverableCallback': ['repeated-completion'],
     'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['staged', 'organized', 'cleared'],
     'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask': ['failed-apply'],
     'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion': ['edited', 'completed'],

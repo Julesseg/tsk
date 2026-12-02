@@ -2,7 +2,7 @@ import SwiftUI
 import TskNative
 
 struct TaskStorageRootView: View {
-    @State private var automation = TaskURLController()
+    @State private var automation = TaskURLController { await UIApplication.shared.open($0) }
     @State private var store: TaskStore?
     @State private var error: String?
 
@@ -44,12 +44,8 @@ struct TaskStorageRootView: View {
     private func open() async {
         do {
             #if DEBUG
-            if let description = ProcessInfo.processInfo.environment["TSK_TEST_INTENT_DESCRIPTION"] {
-                _ = try await AddTaskIntent(description: description).perform()
-            }
             try await installRecordedRecurrenceFixture()
             try await runTaskAutomationFixture()
-            try await installNavigationFixture()
             #endif
             let opened = try TaskStore()
             store = opened

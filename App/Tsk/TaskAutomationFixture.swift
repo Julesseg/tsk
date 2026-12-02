@@ -20,18 +20,3 @@ func runTaskAutomationFixture() async throws {
     }
 }
 #endif
-
-#if DEBUG
-func installNavigationFixture() async throws {
-    let environment = ProcessInfo.processInfo.environment
-    guard environment["TSK_TEST_NAVIGATION_FIXTURE"] == "1", let replicaName = environment["TSK_TEST_REPLICA_NAME"], UUID(uuidString: replicaName) != nil else { return }
-    let directory = try TaskChampionSession.directory(testName: replicaName)
-    let manager = try await TaskChampionSession.open(directory: directory)
-    if try await manager.tasks().isEmpty {
-        _ = try await manager.create(TaskDraft(description: "Navigation task", attributes: ["project": "Work.Travel"]))
-        _ = try await manager.create(TaskDraft(description: "Second task"))
-        let done = try await manager.create(TaskDraft(description: "Completed navigation task"))
-        _ = try await manager.complete(id: done.id)
-    }
-}
-#endif

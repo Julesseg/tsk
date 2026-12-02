@@ -66,7 +66,7 @@ class SelectionTests(unittest.TestCase):
     def test_shards_cover_full_once(self):
         full = selection.selected_methods(selection.selection("full", "iPhone"))
         seen = set()
-        for partition in ("workspace", "planner", "row-editing"):
+        for partition in ("planner", "row-editing"):
             result = subprocess.run(["python3", str(ROOT / "scripts/ui-test-selection.py"), "select", "full", "iPhone", "--partition", partition], capture_output=True, text=True, check=True)
             selected = selection.selected_methods(result.stdout.splitlines())
             self.assertTrue(selected)
@@ -88,8 +88,7 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(selection.requires_action_fixture([PHONE]))
         with self.assertRaisesRegex(ValueError, "contains no UI tests"):
             selection.requires_action_fixture([PHONE, PHONE.replace("-only-testing:", "-skip-testing:")])
-        for cls in ("TaskActionURLUITests", "TaskNavigationUITests"):
-            self.assertTrue(selection.requires_action_fixture(["-only-testing:TskUITests/" + cls]))
+        self.assertTrue(selection.requires_action_fixture(["-only-testing:TskUITests/TaskActionURLUITests"]))
 
 
 RUNNER_CASE = "-only-testing:TskUITests/TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope"
@@ -153,8 +152,8 @@ if name == 'xcodebuild' and 'test-without-building' in args:
         self.assertTrue(any("TskActionFixture.app" in argument for call in calls for argument in call["args"]))
         self.assertTrue(any(call["args"] == ["simctl", "shutdown", "owned-test-device"] for call in calls))
 
-    def test_url_navigation_installs_its_action_callback_host(self):
-        result, calls = self.run_runner(["-only-testing:TskUITests/TaskNavigationUITests"])
+    def test_url_round_trip_installs_its_action_callback_host(self):
+        result, calls = self.run_runner(["-only-testing:TskUITests/TaskActionURLUITests"])
         self.assertEqual(result.returncode, 0, result.stderr)
         installs = [call["args"] for call in calls if call["name"] == "xcrun" and call["args"][:2] == ["simctl", "install"]]
         self.assertTrue(any(call[-1].endswith("TskActionFixture.app") for call in installs))

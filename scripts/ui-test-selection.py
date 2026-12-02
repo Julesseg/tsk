@@ -12,16 +12,8 @@ PHONE_SMOKE = (
 )
 
 PARTITIONS = {
-    'workspace': (
-        'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
-        'TaskActionURLUITests/testCompleteURLRevealsSavedTaskAndReportsUndeliverableCallback',
-        'TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft',
-        'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen',
-        'TaskActionURLUITests/testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace',
-        'TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity',
-        'TaskNavigationUITests/testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft',
-    ),
     'planner': (
+        'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
         'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndAppliesHoursAndVisibility',
         'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
@@ -117,7 +109,7 @@ def requires_action_fixture(filters):
     selected = selected_methods(filters)
     if not selected:
         raise ValueError("Selection contains no UI tests")
-    return any(test.split("/")[1] in {"TaskActionURLUITests", "TaskNavigationUITests"}
+    return any(test.split("/")[1] == "TaskActionURLUITests"
                for test in selected)
 
 

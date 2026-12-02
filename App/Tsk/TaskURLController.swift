@@ -2,7 +2,17 @@ import Foundation
 import Observation
 import SwiftUI
 import TskCore
-import UIKit
+
+struct TaskFindResults: Identifiable {
+    let id = UUID()
+    let tasks: [TaskRecord]
+
+    @MainActor func currentTasks(in store: TaskStore) -> [TaskRecord] {
+        tasks.compactMap { result in
+            store.allTasks.first { $0.id == result.id && $0.status != "deleted" }
+        }
+    }
+}
 
 @MainActor @Observable
 final class TaskURLController {
@@ -13,6 +23,12 @@ final class TaskURLController {
     var message: String?
     private var requests: [URL] = []
     private var isExecuting = false
+
+    private let openCallback: @MainActor (URL) async -> Bool
+
+    init(openCallback: @escaping @MainActor (URL) async -> Bool) {
+        self.openCallback = openCallback
+    }
 
     func receive(_ url: URL, store: TaskStore?) async {
         requests.append(url)
@@ -128,7 +144,7 @@ final class TaskURLController {
     }
 
     private func deliver(_ url: URL, saved: TaskRecord?) async {
-        let accepted = await UIApplication.shared.open(url)
+        let accepted = await openCallback(url)
         if accepted { message = nil }
         else if let saved {
             message = "Task saved locally (\(saved.id.uuidString)), but the callback could not be delivered. The task was not undone or retried."

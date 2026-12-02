@@ -12,8 +12,7 @@ and scroll retention with the two targeted Project-menu tests.
 
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
-| Workspace | 7 | Installed Add, Find, Modify, Complete, Delete and Open URLs, caller callbacks, draft protection and return navigation |
-| Planner | 9 | Calendar display and recovery, occurrence completion, native dragging, Scheduled precision, selection and bulk edits |
+| Planner | 10 | Installed Add URL and caller callback, calendar display and recovery, occurrence completion, native dragging, Scheduled precision, selection and bulk edits |
 | Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata and offline synchronization |
 
 The iPhone journeys exercise installed URL delivery, native controls, and visible
@@ -21,9 +20,8 @@ changes to the workspace. The following cases have cheaper owners.
 
 | Behavior | Where it is checked |
 | --- | --- |
-| Modify field combinations, tag modes, clears and invalid input | Core Modify action tests and Apple Native intent tests. iPhone covers the timed result while a draft is open. |
-| Find paging, callback encoding and size errors | Core Find and callback tests. iPhone covers the results sheet, the installed caller and failed callback delivery after a save. |
-| Draft retention on Add, Delete and Complete | Capture and navigation controller tests exercise valid and invalid edits. iPhone covers an invalid Modify draft, Open View error callbacks and the Find sheet after deletion. |
+| URL parsing, command validation, filtering, navigation destinations and callback payloads | Core action and navigation tests cover all seven commands. The iPhone round trip checks that an installed caller receives the new task’s UUID. |
+| Draft retention, return navigation, Find results after deletion and failed callback delivery | Host tests exercise the app’s URL controller and task store with an in-memory replica. |
 | Occurrence completion, missing targets and repeated deletion | Core action tests cover validation and idempotence. Native tests cover masks and persistence. iPhone retains the occurrence completion control and its failure feedback. |
 | Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
 | Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
@@ -167,7 +165,7 @@ before installing anything. The producer's immutable artifact ID selects the
 products, including on partial reruns. A worker cannot silently consume products
 from another source or toolchain.
 
-Full coverage uses three workers after a single shared build. The workspace
+Full coverage uses two workers after a single shared build. The planner
 worker installs the action callback host. The results step compares each
 worker's xcresult with its selected methods and fails on missing, unexpected,
 repeated or nonpassing tests.
@@ -175,7 +173,7 @@ repeated or nonpassing tests.
 For the PR coverage trial, measure elapsed time from workflow creation through
 the final job, including runner queue, build, setup, execution and cleanup.
 Compare it with recent smoke PR runs and report each worker's runner time
-separately because the three shards can run in parallel.
+separately because the two shards can run in parallel.
 
 Every execution worker owns one disposable simulator. Existing isolated
 ownership, cleanup traps and `always()` deletion remain. During UI
@@ -298,10 +296,6 @@ fields and read-only filter compatibility remain preserved.
 
 Capture, bulk-date failure, row editing/supporting information/organization,
 series metadata, Scheduled edits and annotation persistence use direct Native readback.
-The Delete URL journey checks the deleted UUID in the existing replica after the installed caller receives both callbacks.
-The Complete URL journey opens the completed task in its containing list.
-After an undeliverable callback, it reads the same UUID from Native storage to verify
-the completed status and edited title.
 The UI still performs the real edit, validation and save/Apply actions. The runner
 opens that UUID-named fixture replica with TaskChampion's
 read-only, existing-storage mode and returns actual records to the XCTest assertions.
