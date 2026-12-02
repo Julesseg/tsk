@@ -12,25 +12,26 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("ui_selection", ROOT / "scripts/ui-test-selection.py")
 selection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selection)
-PHONE = "-only-testing:TskUITests/TskUITests/testCaptureReviewCancelSaveAndRelaunch"
+PHONE = "-only-testing:TskUITests/TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay"
 
 
 class SelectionTests(unittest.TestCase):
     def test_smoke_is_the_two_reviewed_product_journeys(self):
         filters = selection.selection("smoke", "iPhone")
         self.assertEqual(selection.selected_methods(filters), {
-            "TskUITests/TskUITests/testCaptureReviewCancelSaveAndRelaunch",
-            "TskUITests/TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion",
+            "TskUITests/TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay",
+            "TskUITests/TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask",
         })
         self.assertTrue(all(item.count("/") == 2 for item in filters))
 
-    def test_full_covers_every_journey_except_on_demand_probes(self):
+    def test_full_covers_every_routine_journey(self):
         full = selection.selected_methods(selection.selection("full", "iPhone"))
-        probes = {
+        on_demand = {
+            "TskUITests/SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask",
             "TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary",
             "TskUITests/TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals",
         }
-        self.assertEqual(full, selection.test_methods() - probes)
+        self.assertEqual(full, selection.test_methods() - on_demand)
         for suite in selection.SUITES:
             with self.assertRaisesRegex(ValueError, "Only iPhone"):
                 selection.selection(suite, "iPad")
@@ -42,7 +43,7 @@ class SelectionTests(unittest.TestCase):
         with patch.object(selection, "test_methods", return_value=available | {"TskUITests/NewTests/testNew"}):
             with self.assertRaisesRegex(ValueError, "explicit cadence.*NewTests/testNew"):
                 selection.selection("full", "iPhone")
-        with patch.object(selection, "LOCAL_PROBES", selection.LOCAL_PROBES + (selection.FULL[0],)):
+        with patch.object(selection, "ON_DEMAND", selection.ON_DEMAND + (selection.FULL[0],)):
             with self.assertRaisesRegex(ValueError, "exactly one cadence"):
                 selection.selection("full", "iPhone")
 

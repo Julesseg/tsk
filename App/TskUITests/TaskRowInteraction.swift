@@ -55,18 +55,11 @@ extension XCTestCase {
         return bottom
     }
 
-    @MainActor func selectDoneTasks(_ app: XCUIApplication) {
-        openLegacyTaskList("done", title: "Done", app: app)
-    }
-
     @MainActor func selectAllTasks(_ app: XCUIApplication) {
-        openLegacyTaskList("unfinished", title: "All unfinished", app: app)
-    }
-
-    @MainActor private func openLegacyTaskList(_ view: String, title: String, app: XCUIApplication) {
+        let title = "All unfinished"
         let heading = app.staticTexts["workspace-title-text"]
         if heading.exists && heading.label == title { return }
-        XCUIDevice.shared.system.open(URL(string: "tsk://open-view?view=" + view)!)
+        XCUIDevice.shared.system.open(URL(string: "tsk://open-view?view=unfinished")!)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in heading.exists && heading.label == title }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
     }

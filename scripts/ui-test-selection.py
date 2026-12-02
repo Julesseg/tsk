@@ -7,8 +7,8 @@ import re
 
 
 PHONE_SMOKE = (
-    'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
-    'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
+    'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay',
+    'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask',
 )
 
 PARTITIONS = {
@@ -22,21 +22,20 @@ PARTITIONS = {
         'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening',
     ),
     'row-editing': (
-        'RecurringTemplateUITests/testRecurringTemplateFormValidatesAndOpensTheSavedTemplate',
-        'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
-        'SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask',
-        'TaskRowEditingUITests/testDayPageAnchorAndMembershipChangeAfterCollapse',
+        'RecurringTemplateUITests/testCreatingRecurringTemplateOpensItsDetail',
+        'SeriesMetadataUITests/testSeriesPreviewCanBeCancelledOrConfirmed',
+        'TaskRowEditingUITests/testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday',
         'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
         'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',
         'TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen',
-        'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening',
-        'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
-        'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist',
-        'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
+        'TaskRowEditingUITests/testInvalidTagRetainsDraftUntilCorrected',
+        'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask',
+        'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay',
     ),
 }
 FULL = tuple(case for cases in PARTITIONS.values() for case in cases)
-LOCAL_PROBES = (
+ON_DEMAND = (
+    'SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask',
     'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
     'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
 )
@@ -72,7 +71,7 @@ def selected_methods(filters):
 
 def validate_cadence():
     available = test_methods()
-    registered = ["TskUITests/" + case for case in FULL + LOCAL_PROBES]
+    registered = ["TskUITests/" + case for case in FULL + ON_DEMAND]
     if len(registered) != len(set(registered)):
         raise ValueError("Each UI test must have exactly one cadence")
     unknown = set(registered) - available

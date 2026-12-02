@@ -11,12 +11,10 @@ import uuid
 
 CHECKPOINTS = {
     'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['organized'],
-    'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion': ['edited', 'completed'],
-    'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences': ['saved'],
+    'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask': ['completed'],
     'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening': ['saved'],
-    'TskUITests/testCaptureReviewCancelSaveAndRelaunch': ['saved'],
-    'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist': ['saved'],
-    'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening': ['tagged', 'cleared'],
+    'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay': ['saved'],
+    'TaskRowEditingUITests/testInvalidTagRetainsDraftUntilCorrected': ['tagged'],
 }
 REQUEST = re.compile(r'^TSK_NATIVE_READBACK_REQUEST ([A-Fa-f0-9-]{36})$')
 

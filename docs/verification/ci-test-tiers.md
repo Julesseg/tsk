@@ -7,14 +7,15 @@ commits. Documentation-only pushes to `main` use lightweight checks.
 The required iPhone check is `App · XCUITest (macOS)`.
 
 The [manifest](../../scripts/ui-test-selection.py) assigns each PR journey to one
-worker. The planner frame benchmark and picker-motion check run on demand.
+worker. The planner frame benchmark, picker-motion check and Sync Settings
+failure journey run on demand.
 CI covers native menu focus and scroll retention with the two targeted
 Project-menu tests.
 
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
 | Planner | 7 | Installed Add URL callback, calendar visibility, native dragging, timed midnight, sweep selection and scheduling, failed and successful bulk edits |
-| Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata and offline synchronization |
+| Row editing | 9 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, and series metadata |
 
 The iPhone journeys exercise installed URL delivery, native controls, and visible
 changes to the workspace. The following cases have cheaper owners.
@@ -27,7 +28,7 @@ changes to the workspace. The following cases have cheaper owners.
 | Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
 | Calendar read failure and retry | Controller tests keep the failure visible until an explicit retry and verify recovery. The iPhone test changes calendar visibility while a task stays usable. |
 | Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
-| Recurrence validation, series metadata propagation and offline persistence | Core and Native tests own the rule combinations and stored values. iPhone covers template creation, series preview/cancel/save, and the settings error that follows an unsuccessful sync. |
+| Recurrence validation, series metadata propagation and offline persistence | Core and Native tests cover rule combinations and stored values. Every PR runs the template creation and series preview, cancel and save journeys on iPhone. A controller test rejects a missing sync client ID. The Sync Settings failure journey runs on demand. |
 
 The suite retires the standalone annotation round trip, recorded occurrence edit,
 spinner placement, fixed spacing, light/dark matrices and two largest-text
@@ -91,8 +92,8 @@ move, recurring conversion, settings, permission requests, background import,
 Core/Native APIs and dedicated fixtures/tests are retired. Calendar and tasks
 already saved in tsk remain.
 The user also retired the successful manual synchronization UI journey and its
-focused Sync dispatch/replay lane on 2026-11-20. Connection validation, offline
-failure and persistence run in the PR suite. Synchronization
+focused Sync dispatch/replay lane on 2026-11-20. Native tests cover configuration persistence and real connection failure in PR CI.
+The full Sync Settings interaction runs on demand. Synchronization
 product behavior and Core/Native real-server coverage remain.
 These removals do not establish fixes for historical failed runs.
 
@@ -300,8 +301,8 @@ fields and read-only filter compatibility remain preserved.
 
 ## Durable data readback
 
-Capture, bulk-date failure, row editing/supporting information/organization,
-series metadata, Scheduled edits and annotation persistence use direct Native readback.
+Capture, bulk project changes, corrected tags, edited notes and completion, and
+timed midnight use direct Native readback.
 The UI still performs the real edit, validation and save/Apply actions. The runner
 opens that UUID-named fixture replica with TaskChampion's
 read-only, existing-storage mode and returns actual records to the XCTest assertions.
