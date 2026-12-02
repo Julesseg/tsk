@@ -95,6 +95,19 @@ import XCTest
         captureSelectionEvidence("Swipe opens the following month", app: app)
         calendar.swipeRight()
         XCTAssertTrue(app.buttons["planner-date-" + next].waitForExistence(timeout: 5))
+        let expandedFrame = app.scrollViews["planner-sheet-content"].frame
+        let september = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 1)))
+        let august31 = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: september))
+        let swipes: [(Date, () -> Void)] = [
+            (september, calendar.swipeRight), (august31, calendar.swipeRight), (september, calendar.swipeLeft)
+        ]
+        for (day, swipe) in swipes {
+            swipe()
+            let dayButton = app.buttons["planner-date-\(Int(day.timeIntervalSince1970))"]
+            XCTAssertTrue(dayButton.waitForExistence(timeout: 5))
+            XCTAssertTrue(dayButton.isHittable)
+            XCTAssertEqual(app.scrollViews["planner-sheet-content"].frame, expandedFrame)
+        }
         calendar.swipeDown()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
         XCTAssertEqual(pill.frame, collapsedFrame)

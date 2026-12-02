@@ -183,7 +183,7 @@ struct TaskDayNavigator: View {
     }
 }
 
-private struct TaskDayPillInput: UIViewRepresentable {
+struct TaskDayPillInput: UIViewRepresentable {
     let day: Date?
     let hint: String
     let canReturnToToday: Bool
@@ -201,7 +201,7 @@ private struct TaskDayPillInput: UIViewRepresentable {
         input.accessibilityCustomActions = canReturnToToday ? [input.todayAction] : nil
     }
 
-    final class Pan: UIPanGestureRecognizer {
+    class Pan: UIPanGestureRecognizer {
         private var touchOrigin = CGPoint.zero
         var didEnd: ((CGPoint, CGPoint) -> Void)?
 
@@ -311,9 +311,10 @@ private struct TaskDayMonthCalendar: View {
                                 Rectangle().frame(width: max(0, width - 88))
                                     .offset(x: -width * (side + offset))
                             }
+                            .gesture(TaskMonthSwipe(update: handleMonthPan))
                         TaskDayMonthGrid(grid: view, month: date, selected: store.displayedDay,
                                          minimum: isScheduling ? calendar.startOfDay(for: store.currentDate) : nil,
-                                         expanded: active, choose: choose)
+                                         expanded: active, choose: choose, swipe: handleMonthPan)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity)
@@ -343,9 +344,6 @@ private struct TaskDayMonthCalendar: View {
             if store.isSaving { ProgressView("Saving selected tasks") }
         }
         .contentShape(Rectangle())
-        .gesture(TaskMonthSwipe(enabled: canChooseDate) { distance, velocity, phase in
-            pan(distance: distance, velocity: velocity, phase: phase, width: width)
-        })
         .disabled(!canChooseDate)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planner-month-calendar")
@@ -354,8 +352,8 @@ private struct TaskDayMonthCalendar: View {
         .padding(.bottom, 8)
     }
 
-    private func pan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State, width: CGFloat) {
-        guard settling == nil else { return }
+    private func handleMonthPan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State) {
+        guard canChooseDate, settling == nil else { return }
         switch phase {
         case .began, .changed:
             offset = min(1, max(-1, distance / max(1, width)))
@@ -400,14 +398,7 @@ private struct TaskMonthPages: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 300
         let pageProposal = ProposedViewSize(width: width, height: nil)
-        let current = subviews[activeIndex].sizeThatFits(pageProposal).height
-        let neighbor = activeIndex + (offset < 0 ? 1 : -1)
-        var height = current
-        if offset != 0, subviews.indices.contains(neighbor) {
-            let adjacent = subviews[neighbor].sizeThatFits(pageProposal).height
-            height += (adjacent - current) * min(1, abs(offset))
-        }
-        return CGSize(width: width, height: height)
+        return CGSize(width: width, height: subviews[activeIndex].sizeThatFits(pageProposal).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -419,37 +410,36 @@ private struct TaskMonthPages: Layout {
     }
 }
 
+final class TaskMonthPan: TaskDayPillInput.Pan, UIGestureRecognizerDelegate {
+    var update: ((CGFloat, CGFloat, UIGestureRecognizer.State) -> Void)?
+
+    init() {
+        super.init(target: nil, action: nil)
+        maximumNumberOfTouches = 1
+        delegate = self
+        addTarget(self, action: #selector(moved))
+        didEnd = { [weak self] distance, velocity in self?.update?(distance.x, velocity.x, .ended) }
+    }
+
+    @objc private func moved() {
+        guard state != .ended else { return }
+        update?(distance(to: location(in: view?.window)).x, velocity(in: view?.window).x, state)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let travel = distance(to: location(in: view?.window))
+        return abs(travel.x) > abs(travel.y) * 1.5
+    }
+}
+
 private struct TaskMonthSwipe: UIGestureRecognizerRepresentable {
-    let enabled: Bool
     let update: (CGFloat, CGFloat, UIGestureRecognizer.State) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Direction { Direction() }
+    func makeUIGestureRecognizer(context: Context) -> TaskMonthPan { TaskMonthPan() }
 
-    func makeUIGestureRecognizer(context: Context) -> TaskDayPillInput.Pan {
-        let pan = TaskDayPillInput.Pan()
-        pan.delegate = context.coordinator
-        pan.maximumNumberOfTouches = 1
-        return pan
-    }
+    func updateUIGestureRecognizer(_ pan: TaskMonthPan, context: Context) { pan.update = update }
 
-    func updateUIGestureRecognizer(_ pan: TaskDayPillInput.Pan, context: Context) {
-        pan.isEnabled = enabled
-        pan.didEnd = { distance, velocity in update(distance.x, velocity.x, .ended) }
-    }
-
-    func handleUIGestureRecognizerAction(_ pan: TaskDayPillInput.Pan, context: Context) {
-        guard pan.state != .ended else { return }
-        let distance = pan.distance(to: pan.location(in: pan.view?.window))
-        update(distance.x, pan.velocity(in: pan.view?.window).x, pan.state)
-    }
-
-    final class Direction: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? TaskDayPillInput.Pan else { return false }
-            let distance = pan.distance(to: pan.location(in: pan.view?.window))
-            return abs(distance.x) > abs(distance.y) * 1.5
-        }
-    }
+    func handleUIGestureRecognizerAction(_ pan: TaskMonthPan, context: Context) {}
 }
 
 private struct TaskDayLabelSide: LayoutValueKey {
