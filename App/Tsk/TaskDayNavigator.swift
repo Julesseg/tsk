@@ -66,7 +66,6 @@ struct TaskDayNavigator: View {
             dateLabel
                 .accessibilityHidden(allowsDateNavigation)
                 .frame(maxWidth: .infinity)
-                .background(.quaternary, in: Capsule())
                 .overlay {
                     if allowsDateNavigation {
                         TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
@@ -98,12 +97,7 @@ struct TaskDayNavigator: View {
     private var dateLabel: some View {
         Group {
             if store.isDayPage {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.left").font(.caption2.weight(.semibold))
-                    dayLabel
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                }
-                .padding(.horizontal, 16)
+                dayLabel
             } else {
                 TaskDateDash()
             }
