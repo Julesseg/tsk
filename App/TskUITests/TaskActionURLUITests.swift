@@ -39,12 +39,14 @@ import XCTest
     func testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace() throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        try seedTaskRecords([
+            UUID().uuidString: ["status": "pending", "description": "Find TRAIN", "project": "Travel",
+                                "tag_rail": "", "tag_trip": "", "priority": "H", "scheduled": "1793867400", "due": "1793953800"],
+            UUID().uuidString: ["status": "pending", "description": "Find child", "project": "Travel.Rail",
+                                "tag_rail": "", "tag_trip": "", "priority": "H"]
+        ], in: app)
         app.launch()
         selectAllTasks(app)
-        try sendTaskURL("tsk://add?description=Find%20TRAIN&project=Travel&tags=rail&tags=trip&priority=H&scheduled=2026-11-05T08:30:00Z&deadline=2026-11-06T08:30:00Z")
-        XCTAssertTrue(taskRow(named: "Find TRAIN", app: app).waitForExistence(timeout: 20))
-        try sendTaskURL("tsk://add?description=Find%20child&project=Travel.Rail&tags=rail&tags=trip&priority=H")
-        XCTAssertTrue(taskRow(named: "Find child", app: app).waitForExistence(timeout: 15))
         try sendTaskURL("tsk://find?description=train&project=Travel&tags=rail&tags=trip&priority=H&scheduled-from=2026-11-05T08:30:00Z&scheduled-through=2026-11-05T08:30:00Z&deadline-from=2026-11-06T08:30:00Z")
         XCTAssertTrue(app.collectionViews["find-results-list"].waitForExistence(timeout: 15))
         let matches = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "find-task-"))
@@ -68,6 +70,7 @@ import XCTest
         XCTAssertEqual(app.staticTexts["workspace-title-text"].label, "All unfinished")
         XCTAssertTrue(taskRow(named: "Find child", app: app).exists)
         app.terminate()
+        app.launchEnvironment.removeValue(forKey: "TSK_TEST_RECORDED_RECURRENCE")
         app.launch()
         selectAllTasks(app)
         XCTAssertFalse(app.buttons["close-find-results"].exists)
@@ -93,13 +96,13 @@ import XCTest
         row.tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        replaceTaskText(title, with: "Draft saved before Modify", app: app)
+        replaceTaskText(title, with: "Draft saved before Modify")
         try sendTaskURL("tsk://modify?id=\(id)&scheduled=2026-11-05T08:30:30Z&deadline=2026-11-06T09:45:00Z")
         XCTAssertTrue(app.buttons["row-scheduled"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["row-deadline"].exists)
         XCTAssertEqual(title.value as? String, "Draft saved before Modify")
         capture("Modify reveals the saved task with independent timed dates after settling an active edit", app)
-        replaceTaskText(title, with: "   ", app: app)
+        replaceTaskText(title, with: "   ")
         try sendTaskURL("tsk://modify?id=\(id)&description=Must%20not%20save")
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 15))
         app.alerts.buttons["OK"].tap()
@@ -120,8 +123,7 @@ import XCTest
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         let id = UUID().uuidString
         let attributes = ["status": "pending", "description": "Delete callback", "project": "Travel", "tag_trip": ""]
-        let record: [String: Any] = ["id": id, "attributes": attributes.map { ["key": $0.key, "value": $0.value] }]
-        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: [record]), as: UTF8.self)
+        try seedTaskRecords([id: attributes], in: app)
         app.launch()
         try sendTaskURL("tsk://find?description=Delete%20callback&status=all")
         XCTAssertTrue(app.buttons["find-task-" + id].waitForExistence(timeout: 15))
@@ -175,7 +177,7 @@ import XCTest
         XCTAssertEqual(title.value as? String, "Complete URL train")
         XCTAssertTrue(app.buttons["back-from-linked-task"].exists)
         capture("Completed task expands in its containing list", app)
-        replaceTaskText(title, with: "Saved before repeated completion", app: app)
+        replaceTaskText(title, with: "Saved before repeated completion")
         try sendTaskURL(try completionURL(id: id, callback: "tsk-unregistered-fixture://done"))
         XCTAssertTrue(app.alerts["Task action"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "saved locally")).firstMatch.exists)

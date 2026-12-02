@@ -22,7 +22,7 @@ import XCTest
         XCTAssertEqual(title.value as? String, "Navigation task")
         XCTAssertTrue(taskRow(named: "Second task", app: app).exists)
         capture("After warm URL containing list with exactly one expanded task", app)
-        replaceTaskText(title, with: "Fresh navigation task", app: app)
+        replaceTaskText(title, with: "Fresh navigation task")
         app.buttons["back-from-task-action"].tap()
         XCTAssertTrue(app.buttons["planner-date-pill"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["workspace-title-text"].label, "Today")
@@ -67,7 +67,7 @@ import XCTest
         tapTaskControl(taskRow(named: "Navigation task", app: app), app: app)
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        replaceTaskText(title, with: " ", app: app)
+        replaceTaskText(title, with: " ")
         capture("Before navigation invalid draft", app)
         let request = "tsk://open-view?view=done&x-success=tsk-action-fixture%3A%2F%2Fdone&x-error=tsk-action-fixture%3A%2F%2Ferror"
         let failure = try taskCallback(for: request, expectedTokens: [])
@@ -79,7 +79,7 @@ import XCTest
         XCTAssertTrue(project.exists)
         XCTAssertFalse(app.buttons["back-from-task-action"].exists)
         capture("After failed navigation draft retained", app)
-        replaceTaskText(title, with: "Saved before Open View", app: app)
+        replaceTaskText(title, with: "Saved before Open View")
         let success = try taskCallback(for: request, expectedTokens: [])
         XCTAssertEqual(success["navigated"] as? Bool, true)
         XCTAssertEqual(success["title"] as? String, "Done")

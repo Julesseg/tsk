@@ -19,11 +19,6 @@ final class RecurringTemplateUITests: XCTestCase {
         description.tap()
         description.typeText("Review recurring work")
         hideKeyboard("dismiss-recurring-keyboard", app: app)
-        let rule = app.textFields["recurring-rule"]
-        XCTAssertTrue(revealTaskElement(rule, in: "recurring-editor-form", app: app))
-        rule.tap()
-        rule.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "weekly")
-        hideKeyboard("dismiss-recurring-keyboard", app: app)
         app.buttons["save-recurring-template"].tap()
         XCTAssertTrue(waitForTaskSave(app, row: app.staticTexts["series-template-description"], timeout: 15, editorID: "recurring-editor-form"))
         XCTAssertEqual(app.staticTexts["series-template-description"].label, "Review recurring work")

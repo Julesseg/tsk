@@ -98,7 +98,7 @@ final class SeriesMetadataUITests: XCTestCase {
     private func changeDescription(to description: String, app: XCUIApplication) {
         let field = app.descendants(matching: .any)["series-description"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        replaceTaskText(field, with: description, app: app, selection: .keyboardShortcut)
+        replaceTaskText(field, with: description)
         hideKeyboard(app)
     }
 

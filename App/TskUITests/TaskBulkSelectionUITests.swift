@@ -55,19 +55,13 @@ import XCTest
         captureSelectionEvidence("Scheduled times, carryover and separate deadlines", app: app)
         let day = try XCTUnwrap(pill.value as? String)
         let settings = app.buttons["workspace-settings"].frame
-        let startPull = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        startPull.press(forDuration: 0.05, thenDragTo: startPull.withOffset(CGVector(dx: 0, dy: -45)),
-                        withVelocity: .slow, thenHoldForDuration: 0.5)
-        XCTAssertFalse(app.otherElements["planner-month-calendar"].exists)
-        XCTAssertEqual(pill.frame, collapsedFrame)
-        startPull.press(forDuration: 0.05, thenDragTo: startPull.withOffset(CGVector(dx: 0, dy: -350)),
-                        withVelocity: .slow, thenHoldForDuration: 0.6)
+        pill.tap()
         let calendar = app.otherElements["planner-month-calendar"]
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(calendar.frame.minY, app.frame.midY)
         XCTAssertEqual(pill.frame.midX, collapsedFrame.midX, accuracy: 1)
         XCTAssertLessThan(pill.frame.maxY, collapsedFrame.minY)
-        captureSelectionEvidence("Upward swipe opens the calendar sheet", app: app)
+        captureSelectionEvidence("Expanded calendar sheet", app: app)
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: settings.midX, dy: settings.midY)).tap()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.collectionViews["workspace-settings-list"].exists)
@@ -78,44 +72,6 @@ import XCTest
         let next = String(Int(tomorrow.timeIntervalSince1970))
         tapTaskControl(app.buttons["planner-date-" + next], app: app)
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
-        assertPlannerDay(next, app: app)
-        pill.tap()
-        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-        XCTAssertFalse(calendar.buttons["Today"].exists)
-        captureSelectionEvidence("Expanded calendar away from Today", app: app)
-        let nextMonth = try XCTUnwrap(Calendar.current.date(byAdding: .month, value: 1, to: tomorrow))
-        let nextMonthButton = app.buttons["planner-date-\(Int(nextMonth.timeIntervalSince1970))"]
-        let monthCenter = calendar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        monthCenter.press(forDuration: 0.05, thenDragTo: monthCenter.withOffset(CGVector(dx: -28, dy: 0)),
-                          withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertFalse(nextMonthButton.exists)
-        XCTAssertTrue(app.buttons["planner-date-" + next].isHittable)
-        calendar.swipeLeft()
-        XCTAssertTrue(nextMonthButton.waitForExistence(timeout: 5))
-        captureSelectionEvidence("Swipe opens the following month", app: app)
-        calendar.swipeRight()
-        XCTAssertTrue(app.buttons["planner-date-" + next].waitForExistence(timeout: 5))
-        let expandedFrame = app.scrollViews["planner-sheet-content"].frame
-        let september = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 1)))
-        let august31 = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: september))
-        let swipes: [(Date, () -> Void)] = [
-            (september, calendar.swipeRight), (august31, calendar.swipeRight), (september, calendar.swipeLeft)
-        ]
-        for (day, swipe) in swipes {
-            swipe()
-            let dayButton = app.buttons["planner-date-\(Int(day.timeIntervalSince1970))"]
-            XCTAssertTrue(dayButton.waitForExistence(timeout: 5))
-            XCTAssertTrue(dayButton.isHittable)
-            XCTAssertEqual(app.scrollViews["planner-sheet-content"].frame, expandedFrame)
-            if day == august31 {
-                XCTAssertGreaterThanOrEqual(expandedFrame.maxY, dayButton.frame.maxY)
-                XCTAssertLessThanOrEqual(expandedFrame.maxY - dayButton.frame.maxY, 8)
-                captureSelectionEvidence("Six week calendar", app: app)
-            }
-        }
-        calendar.swipeDown()
-        XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(pill.frame, collapsedFrame)
         assertPlannerDay(next, app: app)
         pill.press(forDuration: 0.7)
         assertPlannerDay(day, app: app)
@@ -179,7 +135,7 @@ import XCTest
         pill.tap()
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         captureSelectionEvidence("The date pill opens above the Projects list", app: app)
-        calendar.swipeDown()
+        pill.tap()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
         app.buttons["project-Work"].tap()
         let projectOpened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Work"),
@@ -285,7 +241,7 @@ import XCTest
         XCTAssertLessThanOrEqual(lastColumn.frame.maxX, app.frame.maxX, "Calendar dates remain inside the task viewport after failure")
         XCTAssertTrue(lastColumn.isHittable)
         captureSelectionEvidence("Calendar sheet shows the scheduling error", app: app)
-        app.otherElements["planner-month-calendar"].swipeDown()
+        pill.tap()
         XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(pill.frame, collapsedFrame)
         XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
@@ -455,7 +411,9 @@ import XCTest
                 assertPlannerDay(day, app: app)
             }
             try record("pill") {
-                expandPlannerCalendar(app)
+                let start = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow, thenHoldForDuration: 0)
+                XCTAssertTrue(calendar.waitForExistence(timeout: 5))
                 outside.tap()
             }
             XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))

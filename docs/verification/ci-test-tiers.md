@@ -231,12 +231,8 @@ not interrupt a blocking XCTest accessibility call.
 On-screen keyboard dismissal still requires visible geometry and two stable
 samples within 20 seconds. It prefers keyboard frames from the same app snapshot. If that hierarchy omits
 the keyboard, the original query against the same owning application supplies
-the geometry; absence still fails rather than inventing a keyboard frame. The touch-based
-Select All helper uses the real long-press menu, a unique visible enabled/hittable native menu
-item or button within five seconds, and actual clear/readback assertions. Each
-sample binds the unique native candidate from one scoped query; its observed
-geometry supplies the touch without re-querying the disappearing menu. Empty
-application frames require containment in an actual owned window.
+the geometry; absence still fails rather than inventing a keyboard frame. Text replacement focuses the field, sends Command-A, types the replacement,
+and checks the resulting value.
 
 Keyboard geometry comes from one snapshot traversal without visiting individual key
 contents. Geometry diagnostics print after admission and input, so log output
