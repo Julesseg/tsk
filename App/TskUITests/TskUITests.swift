@@ -25,10 +25,9 @@ final class TskUITests: XCTestCase {
         app.buttons["New task"].tap()
         let title = app.textFields["task-description"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        title.typeText("Buy milk")
-        pressCaptureReturn(app)
+        title.typeText("Buy milk\n")
         assertFreshCaptureTitle(title, app: app)
-        pressCaptureReturn(app)
+        title.typeText("\n")
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
         XCTAssertTrue(taskRow(named: "Buy milk", app: app).waitForExistence(timeout: 5))
         let saved = try await storedTasks(app, checkpoint: "saved")
@@ -36,12 +35,6 @@ final class TskUITests: XCTestCase {
         XCTAssertEqual(added.count, 1)
         XCTAssertEqual(added.first?.value["description"], "Buy milk")
         XCTAssertEqual(added.first?.value["scheduled"], day)
-    }
-
-    private func pressCaptureReturn(_ app: XCUIApplication) {
-        let key = app.keyboards.firstMatch.buttons["Return"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5))
-        key.tap()
     }
 
     private func assertFreshCaptureTitle(_ title: XCUIElement, app: XCUIApplication) {
