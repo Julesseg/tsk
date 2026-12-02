@@ -1,5 +1,6 @@
 import SwiftUI
 import TskCore
+import TskNative
 
 struct TodayCalendarOverview: View {
     let snapshot: TodayCalendarSnapshot
@@ -101,12 +102,7 @@ private struct CalendarEventLink: ViewModifier {
 
     func body(content: Content) -> some View {
         Button {
-            let parts = event.eventID.split(separator: ":", maxSplits: 1)
-            let item = parts.last.map(String.init) ?? event.eventID
-            var link = URLComponents()
-            link.scheme = "x-apple-calevent"
-            link.host = parts.count == 2 ? String(parts[0]) : event.calendarID
-            if let url = link.url?.appending(component: item) { openURL(url) }
+            if let url = event.calendarURL { openURL(url) }
         } label: {
             content.contentShape(Rectangle())
         }

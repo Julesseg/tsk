@@ -34,7 +34,6 @@ struct TaskListView: View {
                         List {
                             TodayCalendarSection(snapshot: dayCalendarSnapshot, hours: calendar.preferences.hours, acceptsTaskDrops: true)
                             Section {
-                                CalendarFixtureControls(calendar: calendar)
                                 captureRow
                                 if let error = store.error, store.visibleTasks.isEmpty, store.captureTask == nil { Text(error); Button("Retry tasks") { Task { await store.reload() } } }
                                 else if store.awaitingDaySnapshot != store.displayedDay && store.visibleTasks.isEmpty && store.captureTask == nil {

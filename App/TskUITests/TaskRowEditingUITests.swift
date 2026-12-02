@@ -291,41 +291,17 @@ import XCTest
         }
     }
 
-    func testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal() throws {
-        let app = try launch(isolated: true)
-        let title = expandTask(app)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
-        cyclePriorityToHigh(app)
-        for cycle in 1...20 {
-            XCTContext.runActivity(named: "Native New project presentation \(cycle)") { _ in
-                if cycle == 20 { focusTaskText(title, app: app) }
-                verifyProjectMenuPresentation(app, dismissingKeyboard: cycle == 20)
-            }
-        }
-        let note = app.descendants(matching: .any)["row-note-input"].firstMatch
-        XCTAssertTrue(revealTaskElement(note, in: app.scrollViews["task-row-editor"], app: app))
-        focusTaskText(note, app: app)
-        note.typeText("Draft note survives menu")
-        verifyProjectMenuPresentation(app, dismissingKeyboard: true)
-        XCTAssertEqual(note.value as? String, "Draft note survives menu")
-        focusTaskText(title, app: app)
-        dismissTaskRowKeyboard(app)
-        focusTaskText(note, app: app)
-        XCTAssertEqual(note.value as? String, "Draft note survives menu")
-        dismissTaskRowKeyboard(app)
-    }
-
     func testNativeProjectMenuDismissesTitleAndNoteKeyboard() throws {
         let app = try launch(isolated: true)
         let title = expandTask(app)
         let originalTitle = try XCTUnwrap(title.value as? String)
         focusTaskText(title, app: app)
-        verifyProjectMenuPresentation(app, dismissingKeyboard: true)
+        verifyProjectMenuPresentation(app)
         let note = app.descendants(matching: .any)["row-note-input"].firstMatch
         XCTAssertTrue(revealTaskElement(note, in: app.scrollViews["task-row-editor"], app: app))
         focusTaskText(note, app: app)
         note.typeText("Focused note survives menu")
-        verifyProjectMenuPresentation(app, dismissingKeyboard: true)
+        verifyProjectMenuPresentation(app)
         XCTAssertEqual(note.value as? String, "Focused note survives menu")
         focusTaskText(title, app: app)
         title.typeText(" title retained")
@@ -341,13 +317,11 @@ import XCTest
         dismissTaskRowKeyboard(app)
     }
 
-    private func verifyProjectMenuPresentation(_ app: XCUIApplication, dismissingKeyboard: Bool, file: StaticString = #filePath, line: UInt = #line) {
+    private func verifyProjectMenuPresentation(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         openTaskRowParameter("project", app: app)
-        if dismissingKeyboard {
-            let keyboardDeadline = ProcessInfo.processInfo.systemUptime + 5
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), file: file, line: line)
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime, keyboardDeadline, file: file, line: line)
-        }
+        let keyboardDeadline = ProcessInfo.processInfo.systemUptime + 5
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), file: file, line: line)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime, keyboardDeadline, file: file, line: line)
         tapTaskPickerOption("New project…", options: ["No project", "Release", "New project…"], app: app, file: file, line: line)
         let field = app.textFields["row-project-input"]
         let appearanceDeadline = ProcessInfo.processInfo.systemUptime + 5

@@ -17,13 +17,10 @@ import TskNative
         return value.showing(preferences.visibility)
     }
     private(set) var isLoading = false
-    private(set) var fixtureError: String?
-    private(set) var fixtureVerified = false
     var isDisplayingToday = false
     var isDisplayingSettings = false
     private var generation = UUID()
     private var refreshTask: Task<Void, Never>?
-    private var preparedFixture = false
     private var accessRefreshInProgress = false
     private var accessRefreshWaiters: [UUID: (cancellation: CalendarRefreshCancellation, continuation: CheckedContinuation<Void, Never>)] = [:]
 
@@ -95,27 +92,13 @@ import TskNative
     }
 
     private func refreshSnapshot(requestingAccess: Bool = false) async {
-        let request = UUID(); generation = request; isLoading = true; fixtureVerified = false
+        let request = UUID(); generation = request; isLoading = true
         TaskUIBoundaryDiagnostics.event("calendar.refresh.begin", details: ["request": request.uuidString, "requestingAccess": String(requestingAccess)])
         let day = displayedDay
-        var value: TodayCalendarSnapshot
+        let value: TodayCalendarSnapshot
         if let day { value = await manager.dayCalendar(on: day, from: source, requestingAccess: requestingAccess) }
         else { value = await manager.todayCalendar(from: source, requestingAccess: requestingAccess) }
         TaskUIBoundaryDiagnostics.event("calendar.refresh.snapshot", details: ["request": request.uuidString, "generation": generation.uuidString, "authorization": String(describing: value.authorization), "hasReadError": String(value.readError != nil)])
-        #if DEBUG && targetEnvironment(simulator)
-        if value.authorization == .fullAccess, !preparedFixture,
-           let token = ProcessInfo.processInfo.environment["TSK_TEST_CALENDAR_FIXTURE"],
-           ProcessInfo.processInfo.environment["TSK_UI_ISOLATED_SIMULATOR"] == "1", let day = value.day {
-            preparedFixture = true
-            do { try await EventKitCalendarFixture.prepare(token: token, day: day); value = await manager.dayCalendar(on: day.start, from: source) }
-            catch { fixtureError = error.localizedDescription }
-        }
-        if value.authorization == .fullAccess, let token = ProcessInfo.processInfo.environment["TSK_TEST_CALENDAR_FIXTURE"],
-           ProcessInfo.processInfo.environment["TSK_UI_ISOLATED_SIMULATOR"] == "1", let day = value.day {
-            do { try await EventKitCalendarFixture.verify(token: token, day: day, displayed: value.events.map(\.event)); fixtureVerified = true }
-            catch { fixtureError = error.localizedDescription }
-        }
-        #endif
         guard request == generation else {
             TaskUIBoundaryDiagnostics.event("calendar.refresh.discarded", details: ["request": request.uuidString, "generation": generation.uuidString])
             return

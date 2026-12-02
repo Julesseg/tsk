@@ -14,35 +14,28 @@ PHONE_SMOKE = (
 PARTITIONS = {
     'workspace': (
         'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
-        'TaskActionURLUITests/testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors',
-        'TaskActionURLUITests/testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts',
-        'TaskActionURLUITests/testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure',
-        'TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections',
+        'TaskActionURLUITests/testCompleteURLRevealsSavedTaskAndReportsUndeliverableCallback',
         'TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft',
         'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen',
-        'TaskActionURLUITests/testSystemDeletePreservesInvalidLinkedDraftThenConfirmsWithoutOpeningDeletedEditor',
         'TaskActionURLUITests/testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace',
-        'TaskActionURLUITests/testURLSavesValidDraftAndRetainsInvalidDraftWithoutCreatingTask',
         'TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity',
         'TaskNavigationUITests/testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft',
     ),
     'planner': (
         'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndAppliesHoursAndVisibility',
-        'CalendarPresentationUITests/testLocalCalendarEventHandoff',
         'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
         'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
         'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
         'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
         'TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope',
-        'TaskScheduledUITests/testCompletedPlannerRowsRetainPageOrderAndCheckedStateAfterRelaunch',
         'TaskScheduledUITests/testNativeDraggingSavesLastCrossedIntentAndManualOrder',
         'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist',
     ),
     'row-editing': (
-        'RecurringTemplateUITests/testRecurringTemplateValidationCreationInspectionAndPersistentReopen',
+        'RecurringTemplateUITests/testRecurringTemplateFormValidatesAndOpensTheSavedTemplate',
         'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
-        'SynchronizationUITests/testConnectionValidationPersistenceAndServerFailureRetainOfflineTask',
+        'SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask',
         'TaskRowEditingUITests/testDayPageAnchorAndMembershipChangeAfterCollapse',
         'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
         'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',
@@ -56,7 +49,6 @@ PARTITIONS = {
 FULL = tuple(case for cases in PARTITIONS.values() for case in cases)
 LOCAL_PROBES = (
     'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
-    'TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal',
 )
 SUITES = dict(full=FULL, smoke=PHONE_SMOKE)
 TEST_ROOT = pathlib.Path(__file__).resolve().parent.parent / "App" / "TskUITests"

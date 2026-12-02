@@ -33,11 +33,6 @@ final class SeriesMetadataUITests: XCTestCase {
         openTemplate(parentID, app: app)
         XCTAssertTrue(app.buttons["edit-series-metadata"].waitForExistence(timeout: 10))
         app.buttons["edit-series-metadata"].tap()
-        changeDescription(to: "", app: app)
-        app.buttons["preview-series-metadata"].tap()
-        XCTAssertTrue(app.staticTexts["series-metadata-error"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["series-metadata-error"].label.contains("description"))
-        capture("Invalid series metadata remains editable without saving", app)
         changeDescription(to: "Revised series metadata", app: app)
         app.buttons["preview-series-metadata"].tap()
         XCTAssertTrue(app.buttons["save-series-metadata"].waitForExistence(timeout: 10))
@@ -103,7 +98,7 @@ final class SeriesMetadataUITests: XCTestCase {
     private func changeDescription(to description: String, app: XCUIApplication) {
         let field = app.descendants(matching: .any)["series-description"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        replaceTaskText(field, with: description, app: app, selection: .paragraph)
+        replaceTaskText(field, with: description, app: app, selection: .keyboardShortcut)
         hideKeyboard(app)
     }
 

@@ -2,7 +2,7 @@ import XCTest
 
 enum TaskTextSelection {
     case editMenu
-    case paragraph
+    case keyboardShortcut
 }
 
 private enum TaskControlKeyboardRequirement {
@@ -342,8 +342,9 @@ extension XCTestCase {
 
     func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
         switch selection {
-        case .paragraph:
-            element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        case .keyboardShortcut:
+            element.tap()
+            element.typeKey("a", modifierFlags: .command)
         case .editMenu:
             focusTaskText(element, app: app, prepareKeyboard: prepareKeyboard, file: file, line: line)
             let previous = element.value as? String ?? ""

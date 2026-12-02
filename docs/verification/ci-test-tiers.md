@@ -7,21 +7,27 @@ commits. Documentation-only pushes to `main` use lightweight checks.
 The required iPhone check is `App · XCUITest (macOS)`.
 
 The [manifest](../../scripts/ui-test-selection.py) assigns each PR journey to one
-worker. The remaining two XCTest methods support individual investigations with
-`-only-testing`: the 20-cycle native Project-menu stress test and the planner
-frame benchmark. CI runs the short menu focus and scrolled-position checks.
+worker. The planner frame benchmark runs on demand. CI covers native menu focus
+and scroll retention with the two targeted Project-menu tests.
 
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
-| Workspace | 12 | Installed Add, Find, Modify, Complete, Delete and Open URLs, caller callbacks, draft protection and return navigation |
-| Planner | 11 | Calendar display, recovery and system handoff, occurrence completion, native dragging, checked history, Scheduled precision, selection and bulk edits |
+| Workspace | 7 | Installed Add, Find, Modify, Complete, Delete and Open URLs, caller callbacks, draft protection and return navigation |
+| Planner | 9 | Calendar display and recovery, occurrence completion, native dragging, Scheduled precision, selection and bulk edits |
 | Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata and offline synchronization |
 
-The displayed-day Calendar journey checks event privacy, order, saved hours and
-independent visibility with one fixture. The Find callback journey uses the same
-oversized Add result for paging, size errors and duplicate detection after cold
-launch. The Open View journey uses its originating project to verify both failed
-and successful draft callbacks and the return breadcrumb.
+The iPhone journeys exercise installed URL delivery, native controls, and visible
+changes to the workspace. The following cases have cheaper owners.
+
+| Behavior | Where it is checked |
+| --- | --- |
+| Modify field combinations, tag modes, clears and invalid input | Core Modify action tests and Apple Native intent tests. iPhone covers the timed result while a draft is open. |
+| Find paging, callback encoding and size errors | Core Find and callback tests. iPhone covers the results sheet, the installed caller and failed callback delivery after a save. |
+| Draft retention on Add, Delete and Complete | Capture and navigation controller tests exercise valid and invalid edits. iPhone covers an invalid Modify draft, Open View error callbacks and the Find sheet after deletion. |
+| Occurrence completion, missing targets and repeated deletion | Core action tests cover validation and idempotence. Native tests cover masks and persistence. iPhone retains the occurrence completion control and its failure feedback. |
+| Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
+| Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
+| Recurrence validation, series metadata propagation and offline persistence | Core and Native tests own the rule combinations and stored values. iPhone covers template creation, series preview/cancel/save, and the settings error that follows an unsuccessful sync. |
 
 The suite retires the standalone annotation round trip, recorded occurrence edit,
 spinner placement, fixed spacing, light/dark matrices and two largest-text
@@ -297,7 +303,7 @@ fields and read-only filter compatibility remain preserved.
 Capture, bulk-date failure, row editing/supporting information/organization,
 series metadata, Scheduled edits and annotation persistence use direct Native readback.
 The Delete URL journey checks the deleted UUID in the existing replica after the installed caller receives both callbacks.
-The Complete URL journey checks the saved task in the Done list after a cold launch.
+The Complete URL journey opens the completed task in its containing list.
 After an undeliverable callback, it reads the same UUID from Native storage to verify
 the completed status and edited title.
 The UI still performs the real edit, validation and save/Apply actions. The runner

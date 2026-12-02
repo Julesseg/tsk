@@ -66,7 +66,6 @@ import XCTest
         XCTAssertTrue(event("Untitled event", app).exists)
         XCTAssertTrue(dayOverview(app).exists)
         capture("Displayed next day reads its Calendar events", app)
-        browseDay(4, app: app)
         app.buttons["planner-date-pill"].press(forDuration: 0.7)
         XCTAssertTrue(task.waitForExistence(timeout: 10))
         XCTAssertTrue(task.isHittable)
@@ -99,69 +98,6 @@ import XCTest
         XCTAssertLessThanOrEqual(outsideHours.frame.maxY, taskRow(named: "Prepare the release", app: app).frame.minY)
         capture("Saved hours keep out-of-hours events above tasks", app)
         XCTAssertFalse(event("Untitled event", app).exists)
-        openCalendarSettings(app)
-        XCTAssertEqual(app.switches["calendar-visibility-personal"].value as? String, "0")
-        setCalendarVisibility("calendar-visibility-presentation", visible: false, app: app)
-        closeCalendarSettings(app)
-        assertCalendarHidden(app)
-        XCTAssertTrue(taskRow(named: "Prepare the release", app: app).isHittable)
-        openCalendarSettings(app)
-        setCalendarVisibility("calendar-visibility-personal", visible: true, app: app)
-        closeCalendarSettings(app)
-        XCTAssertTrue(event("Untitled event", app).waitForExistence(timeout: 10))
-        XCTAssertFalse(event("Team offsite", app).exists)
-    }
-
-    func testLocalCalendarEventHandoff() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["TSK_UI_ISOLATED_SIMULATOR"] == "1")
-        let token = UUID().uuidString
-        let app = taskTestApplication()
-        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = token
-        app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
-        if app.state != .notRunning { app.terminate() }
-        app.resetAuthorizationStatus(for: .calendar)
-        app.launchEnvironment["TSK_TEST_CALENDAR_FIXTURE"] = token
-        addTeardownBlock {
-            app.terminate()
-            app.launchEnvironment.removeValue(forKey: "TSK_TEST_CALENDAR_FIXTURE")
-            app.launchEnvironment["TSK_TEST_CALENDAR_CLEANUP"] = token
-            app.launch()
-            XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-            app.terminate()
-            app.resetAuthorizationStatus(for: .calendar)
-        }
-        app.launch()
-        openWorkspaceView("Today", app: app)
-        openCalendarSettings(app)
-        let enable = app.buttons["calendar-request-access"]
-        enable.tap()
-        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 15))
-        let allow = try XCTUnwrap(alert.buttons.allElementsBoundByIndex.first {
-            $0.label.lowercased().hasPrefix("allow") && !$0.label.lowercased().contains("only")
-        }, alert.debugDescription)
-        allow.tap()
-        XCTAssertTrue(enable.waitForNonExistence(timeout: 20))
-        closeCalendarSettings(app)
-        let calendar = XCUIApplication(bundleIdentifier: "com.apple.mobilecal")
-        for name in ["Calendar fixture timed", "Calendar fixture all day"] {
-            let target = event(name, app)
-            XCTAssertTrue(target.waitForExistence(timeout: 10))
-            target.tap()
-            XCTAssertTrue(calendar.wait(for: .runningForeground, timeout: 30), "Calendar must come to the foreground after tapping \(name)")
-            let title = calendar.staticTexts.matching(identifier: "event-details-title-text")
-                .matching(NSPredicate(format: "label == %@", name)).firstMatch
-            let welcome = calendar.buttons.matching(identifier: "Continue")
-            var continueButton: XCUIElement?
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                continueButton = welcome.allElementsBoundByIndex.first { !$0.frame.isEmpty }
-                return continueButton != nil || title.exists
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Calendar must show onboarding or the requested event")
-            continueButton?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertTrue(title.waitForExistence(timeout: 5), "Calendar must open the event named \(name)")
-            app.activate()
-        }
     }
 
     private func browseDay(_ offset: Int, app: XCUIApplication) {

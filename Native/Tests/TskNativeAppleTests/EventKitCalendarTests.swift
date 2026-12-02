@@ -7,6 +7,15 @@ import TskCore
 #endif
 
 #if canImport(EventKit)
+@Test @available(macOS 13.0, *)
+func calendarLinkUsesTheEventOwnerAndItemIdentifier() {
+    let date = Date()
+    for (id, host) in [("owner:item 1", "owner"), ("item 1", "calendar")] {
+        let event = CalendarEventSnapshot(calendarID: "calendar", eventID: id, title: "", calendarTitle: "", start: date, end: date)
+        #expect(event.calendarURL?.absoluteString == "x-apple-calevent://\(host)/item%201")
+    }
+}
+
 @Test @available(macOS 14.0, *)
 func eventKitCalendarSnapshotValidationRunsOffMainActorWithoutRequestingAccess() async throws {
     await Task.detached {

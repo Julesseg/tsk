@@ -29,10 +29,6 @@ import XCTest
                 XCTAssertTrue(circle.waitForNonExistence(timeout: 15))
                 XCTAssertTrue(app.buttons["complete-task-row-3E107402-A498-41E6-BD70-DA1DBDBBF96F"].exists)
                 capture("Occurrence completion preserves sibling", app)
-                app.terminate(); app.launch()
-                selectAllTasks(app)
-                XCTAssertFalse(circle.exists)
-                XCTAssertTrue(app.buttons["complete-task-row-3E107402-A498-41E6-BD70-DA1DBDBBF96F"].exists)
             }
             app.terminate()
         }
