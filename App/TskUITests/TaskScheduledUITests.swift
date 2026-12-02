@@ -12,6 +12,7 @@ final class TaskScheduledUITests: XCTestCase {
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launchEnvironment["TSK_TEST_NOW"] = "1792144800"
         app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "populated"
+        app.launchEnvironment.removeValue(forKey: "TSK_UI_DISABLE_ANIMATIONS")
         app.launchEnvironment["TSK_TEST_NATIVE_DRAG"] = "1"
         app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
         let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800))
@@ -166,7 +167,7 @@ final class TaskScheduledUITests: XCTestCase {
         let to = destination.frame
         let start = origin.withOffset(CGVector(dx: from.midX, dy: from.midY))
         let end = origin.withOffset(CGVector(dx: to.midX, dy: to.minY + to.height * verticalFraction))
-        start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 100, thenHoldForDuration: 1)
+        start.press(forDuration: 2, thenDragTo: end, withVelocity: 50, thenHoldForDuration: 2)
     }
 
     private func assertDragProof(_ app: XCUIApplication, lastCrossed: String, draggedIDs: [String]? = nil) {
