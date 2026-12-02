@@ -7,13 +7,15 @@ struct TaskDayNavigator: View {
     let controls: TaskWorkspaceControls?
     var openPlannerDay: ((Date) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var windowBottomInset: CGFloat = 0
     @State private var calendarHeight: CGFloat = 340
     @State private var calendarSession = UUID()
 
     static let rowHeight: CGFloat = 44
     static let compactHeight: CGFloat = 64
     private var compact: PresentationDetent { .height(Self.compactHeight) }
-    private var expanded: PresentationDetent { .height(Self.compactHeight + calendarHeight) }
+    // The native expanded detent adds the window’s bottom inset to its requested height.
+    private var expanded: PresentationDetent { .height(Self.compactHeight + calendarHeight - windowBottomInset) }
 
     private var calendar: Calendar { .autoupdatingCurrent }
     private var canChooseDate: Bool { !store.isSelectionPressActive && !store.isSelectionGestureActive && store.rowEditing == nil && !store.isSaving }
@@ -36,6 +38,7 @@ struct TaskDayNavigator: View {
                         .accessibilityHidden(!paging.isCalendarVisible || geometry.size.height <= Self.compactHeight)
                 }
             }
+            .ignoresSafeArea(.container, edges: .bottom)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDisabled(!paging.isCalendarVisible)
             .accessibilityIdentifier("planner-sheet-content")
@@ -69,8 +72,8 @@ struct TaskDayNavigator: View {
                 .overlay {
                     if allowsDateNavigation {
                         TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
-                                         canReturnToToday: canReturnToToday, activate: toggleCalendar,
-                                         returnToToday: returnToToday) { distance, velocity, state in
+                                         windowBottomInset: $windowBottomInset, canReturnToToday: canReturnToToday,
+                                         activate: toggleCalendar, returnToToday: returnToToday) { distance, velocity, state in
                             pan(distance: distance, velocity: velocity, state: state, width: width)
                         }
                     }
@@ -102,7 +105,7 @@ struct TaskDayNavigator: View {
                 TaskDateDash()
             }
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.title3.weight(.semibold))
         .lineLimit(1)
         .frame(height: Self.rowHeight)
     }
@@ -186,6 +189,7 @@ struct TaskDayNavigator: View {
 struct TaskDayPillInput: UIViewRepresentable {
     let day: Date?
     let hint: String
+    @Binding var windowBottomInset: CGFloat
     let canReturnToToday: Bool
     let activate: () -> Void
     let returnToToday: () -> Void
@@ -254,6 +258,13 @@ struct TaskDayPillInput: UIViewRepresentable {
         }
 
         required init?(coder: NSCoder) { fatalError() }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if let inset = window?.safeAreaInsets.bottom, let actions, actions.windowBottomInset != inset {
+                actions.windowBottomInset = inset
+            }
+        }
 
         override func accessibilityActivate() -> Bool { tapped(); return true }
         @objc private func tapped() { actions?.activate() }
@@ -349,7 +360,7 @@ private struct TaskDayMonthCalendar: View {
         .accessibilityIdentifier("planner-month-calendar")
         .padding(.horizontal, 16)
         .padding(.top, 2)
-        .padding(.bottom, 8)
+        .padding(.bottom, 4)
     }
 
     private func handleMonthPan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State) {

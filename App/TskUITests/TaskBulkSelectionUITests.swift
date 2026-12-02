@@ -107,6 +107,11 @@ import XCTest
             XCTAssertTrue(dayButton.waitForExistence(timeout: 5))
             XCTAssertTrue(dayButton.isHittable)
             XCTAssertEqual(app.scrollViews["planner-sheet-content"].frame, expandedFrame)
+            if day == august31 {
+                XCTAssertGreaterThanOrEqual(expandedFrame.maxY, dayButton.frame.maxY)
+                XCTAssertLessThanOrEqual(expandedFrame.maxY - dayButton.frame.maxY, 8)
+                captureSelectionEvidence("Six week calendar", app: app)
+            }
         }
         calendar.swipeDown()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
