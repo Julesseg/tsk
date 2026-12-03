@@ -16,48 +16,39 @@ final class TaskScheduledUITests: XCTestCase {
         app.launchEnvironment["TSK_TEST_NATIVE_DRAG"] = "1"
         app.launchEnvironment["TSK_UI_ISOLATED_SIMULATOR"] = "1"
         let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800))
-        let carriedTime = day.addingTimeInterval(-82800).timeIntervalSince1970
-        let ids = (1...6).map { String(format: "A1060000-0000-0000-0000-%012d", $0) }
-        let fixtures: [(description: String, entry: Int, scheduled: TimeInterval?, deadline: Int?)] = [
-            ("Carried work", 100, carriedTime, nil),
-            ("Drag this task", 204, day.timeIntervalSince1970, 1792400000),
-            ("Untimed neighbor", 203, day.timeIntervalSince1970, nil),
-            ("Timed neighbor", 202, day.addingTimeInterval(3600).timeIntervalSince1970, nil),
-            ("Deadline fallback", 201, nil, 1792160000),
-            ("Untimed spacer", 205, day.timeIntervalSince1970, nil)
-        ]
-        let records: [[String: Any]] = zip(ids, fixtures).map { id, fixture in
-            var attributes = ["status": "pending", "description": fixture.description, "project": "Drag", "entry": String(fixture.entry)]
-            attributes["scheduled"] = fixture.scheduled.map { String(Int($0)) }
-            attributes["due"] = fixture.deadline.map { String($0) }
-            return ["id": id, "attributes": attributes.map { ["key": $0.key, "value": $0.value] }]
-        }
-        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
+        let first = "A1060000-0000-0000-0000-000000000001"
+        let second = "A1060000-0000-0000-0000-000000000002"
+        let target = "A1060000-0000-0000-0000-000000000003"
+        let scheduledDay = String(Int(day.timeIntervalSince1970))
+        try seedTaskRecords([
+            first: ["description": "First selected task", "status": "pending", "scheduled": scheduledDay, "entry": "3"],
+            second: ["description": "Second selected task", "status": "pending", "scheduled": scheduledDay, "entry": "2"],
+            target: ["description": "Drop neighbor", "status": "pending", "scheduled": scheduledDay, "entry": "1"]
+        ], in: app)
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
         openWorkspaceView("Today", app: app)
-        let moving = app.buttons["task-" + ids[1]]
-        let untimed = app.buttons["task-" + ids[2]]
-        let fallback = app.buttons["task-" + ids[4]]
-        let spacer = app.buttons["task-" + ids[5]]
+        let moving = app.buttons["task-" + first]
+        let partner = app.buttons["task-" + second]
+        let neighbor = app.buttons["task-" + target]
         XCTAssertTrue(moving.waitForExistence(timeout: 10))
-        XCTAssertLessThan(fallback.frame.midY, spacer.frame.midY)
-        XCTAssertLessThan(spacer.frame.midY, moving.frame.midY)
-        touchScheduledSlot(ids[1], app: app)
-        touchScheduledSlot(ids[2], app: app)
+        XCTAssertLessThan(moving.frame.midY, partner.frame.midY)
+        XCTAssertLessThan(partner.frame.midY, neighbor.frame.midY)
+        touchScheduledSlot(first, app: app)
+        touchScheduledSlot(second, app: app)
         let selection = app.buttons["task-selection-apply"]
         XCTAssertEqual(selection.label, "2 selected")
-        drag(moving, to: fallback, verticalFraction: 0.25, app: app)
-        assertDragProof(app, lastCrossed: ids[4], draggedIDs: [ids[1], ids[2]])
-        XCTAssertLessThan(fallback.frame.midY, moving.frame.midY)
-        XCTAssertLessThan(moving.frame.midY, untimed.frame.midY)
+        drag(moving, to: neighbor, verticalFraction: 1.5, app: app)
+        assertDragProof(app, lastCrossed: target, draggedIDs: [first, second])
+        XCTAssertLessThan(neighbor.frame.midY, moving.frame.midY)
+        XCTAssertLessThan(moving.frame.midY, partner.frame.midY)
         XCTAssertEqual(selection.label, "2 selected")
         app.buttons["cancel-task-selection"].tap()
 
         let event = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "calendar-event-", "Design review with the product team")).firstMatch
         XCTAssertTrue(event.exists)
         drag(moving, to: event, verticalFraction: 0.5, app: app)
-        assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)))
+        assertDragProof(app, lastCrossed: "event:" + String(event.identifier.dropFirst("calendar-event-".count)), draggedIDs: [first])
 
         moving.tap()
         let scheduled = app.buttons["row-scheduled"]
@@ -75,20 +66,19 @@ final class TaskScheduledUITests: XCTestCase {
         start.press(forDuration: 2, thenDragTo: end, withVelocity: 50, thenHoldForDuration: 2)
     }
 
-    private func assertDragProof(_ app: XCUIApplication, lastCrossed: String, draggedIDs: [String]? = nil) {
+    private func assertDragProof(_ app: XCUIApplication, lastCrossed: String, draggedIDs: [String]) {
         let list = app.collectionViews["task-list"]
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard let value = list.value as? String, let data = value.data(using: .utf8),
                   let proof = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-            return (proof["crossed"] as? [String])?.last == lastCrossed && proof["drops"] as? Int == 1
+            return proof["phase"] as? String == "dropped" && proof["draggedIDs"] as? [String] == draggedIDs
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "Native crossing/drop receipt: " + String(describing: list.value))
         let data = Data((list.value as? String ?? "{}").utf8)
         let proof = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        if let draggedIDs {
-            XCTAssertEqual(proof?["draggedIDs"] as? [String], draggedIDs)
-            XCTAssertEqual(proof?["nativeItems"] as? Int, draggedIDs.count)
-        }
+        XCTAssertEqual((proof?["crossed"] as? [String])?.last, lastCrossed)
+        XCTAssertEqual(proof?["drops"] as? Int, 1)
+        XCTAssertEqual(proof?["nativeItems"] as? Int, draggedIDs.count)
         XCTAssertEqual(proof?["nativeSessions"] as? Int, 1)
         XCTAssertEqual(proof?["lifted"] as? Bool, true)
         XCTAssertEqual(proof?["originalsRetainedDuringCrossing"] as? Bool, true)
