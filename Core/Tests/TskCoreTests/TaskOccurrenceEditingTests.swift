@@ -118,6 +118,7 @@ import Testing
     draft.taskDraft.setDateIntent(.init(date: try date("2027-03-29T22:00:00Z"), hasTime: false), for: .deadline)
     _ = try await manager.updateRow(draft, includingFollowingOccurrences: true)
     let saved = try await manager.task(id: later.id)
-    #expect(saved.deadline == (try date("2027-04-01T12:00:00Z")))
+    let expectedDeadline = try date("2027-04-01T12:00:00Z")
+    #expect(saved.deadline == expectedDeadline)
     #expect(saved.dateIntent(for: .deadline, calendar: calendar)?.hasTime == true)
 }
