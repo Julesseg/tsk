@@ -161,7 +161,7 @@ final class TaskRowEditing {
 }
 
 enum TaskRowParameter: String, Identifiable, CaseIterable {
-    case project, tags, priority, scheduled, deadline
+    case project, tags, priority, scheduled, deadline, repeatFrequency = "repeat"
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -170,6 +170,7 @@ enum TaskRowParameter: String, Identifiable, CaseIterable {
         case .scheduled: "Scheduled"
         case .deadline: "Deadline"
         case .priority: "Priority"
+        case .repeatFrequency: "Repeat frequency"
         }
     }
     var attribute: String {
@@ -182,6 +183,7 @@ enum TaskRowParameter: String, Identifiable, CaseIterable {
         case .scheduled: "calendar"
         case .deadline: "flag"
         case .priority: "exclamationmark"
+        case .repeatFrequency: "repeat"
         }
     }
     func date(in draft: TaskDraft) -> Date? {
