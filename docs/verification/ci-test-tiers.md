@@ -7,21 +7,28 @@ commits. Documentation-only pushes to `main` use lightweight checks.
 The required iPhone check is `App · XCUITest (macOS)`.
 
 The [manifest](../../scripts/ui-test-selection.py) assigns each PR journey to one
-worker. The remaining two XCTest methods support individual investigations with
-`-only-testing`: the 20-cycle native Project-menu stress test and the planner
-frame benchmark. CI runs the short menu focus and scrolled-position checks.
+worker. The planner frame benchmark, picker-motion check and Sync Settings
+failure journey run on demand.
+CI covers native menu focus and scroll retention with the two targeted
+Project-menu tests.
 
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
-| Workspace | 12 | Installed Add, Find, Modify, Complete, Delete and Open URLs, caller callbacks, draft protection and return navigation |
-| Planner | 11 | Calendar display, recovery and system handoff, occurrence completion, native dragging, checked history, Scheduled precision, selection and bulk edits |
-| Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata and offline synchronization |
+| Planner | 7 | Installed Add URL callback, calendar visibility, native dragging, timed midnight, sweep selection and scheduling, failed and successful bulk edits |
+| Row editing | 9 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, and series metadata |
 
-The displayed-day Calendar journey checks event privacy, order, saved hours and
-independent visibility with one fixture. The Find callback journey uses the same
-oversized Add result for paging, size errors and duplicate detection after cold
-launch. The Open View journey uses its originating project to verify both failed
-and successful draft callbacks and the return breadcrumb.
+The iPhone journeys exercise installed URL delivery, native controls, and visible
+changes to the workspace. The following cases have cheaper owners.
+
+| Behavior | Where it is checked |
+| --- | --- |
+| URL parsing, command validation, filtering, navigation destinations and callback payloads | Core action and navigation tests cover all seven commands. The iPhone round trip checks that an installed caller receives the new task’s UUID. |
+| Draft retention, return navigation, Find results after deletion and failed callback delivery | Host tests exercise the app’s URL controller and task store with an in-memory replica. |
+| Occurrence completion, missing targets and repeated deletion | Core action tests cover validation and idempotence. Native tests cover masks and persistence. Controller tests check the failed occurrence stays unchecked, and iPhone exercises the shared completion control. |
+| Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
+| Calendar read failure and retry | Controller tests keep the failure visible until an explicit retry and verify recovery. The iPhone test changes calendar visibility while a task stays usable. |
+| Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
+| Recurrence validation, series metadata propagation and offline persistence | Core and Native tests cover rule combinations and stored values. Every PR runs the template creation and series preview, cancel and save journeys on iPhone. A controller test rejects a missing sync client ID. The Sync Settings failure journey runs on demand. |
 
 The suite retires the standalone annotation round trip, recorded occurrence edit,
 spinner placement, fixed spacing, light/dark matrices and two largest-text
@@ -32,6 +39,10 @@ at accessibility text size. Earlier decisions are in the
 [consolidation record](test-suite-consolidation.md).
 
 ### Measuring planner interactions
+
+To check the bulk picker’s quick actions during a date change, select
+`TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary`
+with the iPhone runner.
 
 Use the same simulator, runtime, build settings and test source in both checkouts.
 Build the simulator bridge once per revision and supply the reserved simulator's
@@ -45,8 +56,9 @@ bash scripts/run-ui-tests.sh "$SIMULATOR_UDID" -project App/Tsk.xcodeproj -schem
   TSK_APP_DEBUG_DYLIB=NO SWIFT_OPTIMIZATION_LEVEL=-O
 ```
 
-The test seeds 27 tasks, enables animations and repeats six interactions three
-times. Set `TEST_RUNNER_TSK_PLANNER_NAVIGATION_BENCHMARK=1` to measure only
+The test seeds 27 tasks and enables animations. It measures scrolling, paging,
+expanding and collapsing the date pill, sweep selection, and opening and closing
+the Scheduled picker three times each. Set `TEST_RUNNER_TSK_PLANNER_NAVIGATION_BENCHMARK=1` to measure only
 page swipes and the date pill, with five repetitions each. Its Debug-only
 display link requests 60 Hz on the app's main thread.
 For each interaction, `PLANNER-FRAMES` prints the elapsed time, count of
@@ -54,8 +66,7 @@ intervals longer than 25 ms, sum of their time beyond 17 ms (`excessMs`), and
 longest such interval. The full windows include XCTest input, accessibility
 queries and settling. `touchExcessMs` counts the same excess time within UIKit
 touch intervals and the 350 ms following each release. Overlapping windows
-count once. Compare medians per interaction. After timing, the test selects a
-date eight days ahead and returns to Today through the calendar. Use a physical-device
+count once. Compare medians per interaction. Use a physical-device
 Animation Hitches trace to evaluate frames presented on a ProMotion display.
 
 Hardware keyboard commands, their dedicated UI suite and native HID tooling,
@@ -81,8 +92,8 @@ move, recurring conversion, settings, permission requests, background import,
 Core/Native APIs and dedicated fixtures/tests are retired. Calendar and tasks
 already saved in tsk remain.
 The user also retired the successful manual synchronization UI journey and its
-focused Sync dispatch/replay lane on 2026-11-20. Connection validation, offline
-failure and persistence run in the PR suite. Synchronization
+focused Sync dispatch/replay lane on 2026-11-20. Native tests cover configuration persistence and real connection failure in PR CI.
+The full Sync Settings interaction runs on demand. Synchronization
 product behavior and Core/Native real-server coverage remain.
 These removals do not establish fixes for historical failed runs.
 
@@ -161,7 +172,7 @@ before installing anything. The producer's immutable artifact ID selects the
 products, including on partial reruns. A worker cannot silently consume products
 from another source or toolchain.
 
-Full coverage uses three workers after a single shared build. The workspace
+Full coverage uses two workers after a single shared build. The planner
 worker installs the action callback host. The results step compares each
 worker's xcresult with its selected methods and fails on missing, unexpected,
 repeated or nonpassing tests.
@@ -169,7 +180,7 @@ repeated or nonpassing tests.
 For the PR coverage trial, measure elapsed time from workflow creation through
 the final job, including runner queue, build, setup, execution and cleanup.
 Compare it with recent smoke PR runs and report each worker's runner time
-separately because the three shards can run in parallel.
+separately because the two shards can run in parallel.
 
 Every execution worker owns one disposable simulator. Existing isolated
 ownership, cleanup traps and `always()` deletion remain. During UI
@@ -225,12 +236,8 @@ not interrupt a blocking XCTest accessibility call.
 On-screen keyboard dismissal still requires visible geometry and two stable
 samples within 20 seconds. It prefers keyboard frames from the same app snapshot. If that hierarchy omits
 the keyboard, the original query against the same owning application supplies
-the geometry; absence still fails rather than inventing a keyboard frame. Native Select All still
-requires the real long-press menu, a unique visible enabled/hittable native menu
-item or button within five seconds, and actual clear/readback assertions. Each
-sample binds the unique native candidate from one scoped query; its observed
-geometry supplies the touch without re-querying the disappearing menu. Empty
-application frames require containment in an actual owned window.
+the geometry; absence still fails rather than inventing a keyboard frame. Text replacement focuses the field, sends Command-A, types the replacement,
+and checks the resulting value.
 
 Keyboard geometry comes from one snapshot traversal without visiting individual key
 contents. Geometry diagnostics print after admission and input, so log output
@@ -294,18 +301,15 @@ fields and read-only filter compatibility remain preserved.
 
 ## Durable data readback
 
-Capture, bulk-date failure, row editing/supporting information/organization,
-series metadata, Scheduled edits and annotation persistence use direct Native readback.
-The Complete URL journey checks the saved task in the Done list after a cold launch.
-After an undeliverable callback, it reads the same UUID from Native storage to verify
-the completed status and edited title.
+Capture, bulk project changes, corrected tags, edited notes and completion, and
+timed midnight use direct Native readback.
 The UI still performs the real edit, validation and save/Apply actions. The runner
 opens that UUID-named fixture replica with TaskChampion's
 read-only, existing-storage mode and returns actual records to the XCTest assertions.
 It obtains the app's registered App Group path through simctl, preserves native
 admission locks, and never substitutes an in-app action or changes task data.
 Readback does not require app termination: the organization scenario keeps the
-app in the foreground for both persisted-value checks. Scenarios that verify
+app in the foreground for its persisted project check. Scenarios that verify
 relaunch behavior retain their explicit lifecycle steps.
 
 Requests and responses bind the run session, nonce, replica, method and checkpoint.
@@ -318,5 +322,5 @@ UI-specific presentation, validation, navigation, keyboard and system-delivery
 assertions remain. The editor-handoff bulk-selection method was explicitly retired
 by the user; bulk selection itself remains supported. The bulk-date apply/cancel/
 mixed-fields/relaunch UI journey was also retired by explicit user decision.
-Bulk-date product behavior, Core/Native checks, failed-Apply UI and PR
-picker-motion coverage remain.
+Bulk-date product behavior, Core/Native checks, failed-Apply UI and the on-demand
+picker-motion check remain.

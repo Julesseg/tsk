@@ -6,6 +6,7 @@ struct TaskListView: View {
     let store: TaskStore
     let calendar: TodayCalendarController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.workspaceKeyboardVisible) private var keyboardVisible
     @State private var gestureRows = TaskListGestureRows()
     @State private var calendars = TaskSelectionCalendars()
     @State private var selectionScope = TaskSelectionScope()
@@ -20,8 +21,9 @@ struct TaskListView: View {
         GeometryReader { geometry in
         let keyboardInset = keyboardOverlap(in: geometry.frame(in: .global))
         let isPickerClosed = store.selectionDateField == nil
-        let showsNavigator = store.isDayPage || store.isSelectingTasks || workspaceControls != nil
-        let footerHeight = (showsNavigator ? TaskDayPaging.collapsedNavigatorHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
+        let showsNavigator = !keyboardVisible && store.rowEditing?.isTextInputActive != true &&
+            (store.isDayPage || store.isSelectingTasks || workspaceControls != nil)
+        let footerHeight = (showsNavigator ? TaskWorkspaceFooter.reservedHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
         let extendsBehindHomeIndicator = store.isDayPage && store.rowEditing == nil
@@ -32,7 +34,6 @@ struct TaskListView: View {
                         List {
                             TodayCalendarSection(snapshot: dayCalendarSnapshot, hours: calendar.preferences.hours, acceptsTaskDrops: true)
                             Section {
-                                CalendarFixtureControls(calendar: calendar)
                                 captureRow
                                 if let error = store.error, store.visibleTasks.isEmpty, store.captureTask == nil { Text(error); Button("Retry tasks") { Task { await store.reload() } } }
                                 else if store.awaitingDaySnapshot != store.displayedDay && store.visibleTasks.isEmpty && store.captureTask == nil {
@@ -117,7 +118,7 @@ struct TaskListView: View {
                         .transition(.opacity)
                 }
                 if showsNavigator {
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, availableWidth: geometry.size.width,
+                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry,
                                         controls: workspaceControls, openPlannerDay: openPlannerDay)
                 }
             }
@@ -311,6 +312,9 @@ private struct TaskListRowContent: View {
         .onChange(of: expanded) { _, expanded in
             if !expanded { titleFocused = false }
             else if editing?.isCapture == true { titleFocused = true }
+        }
+        .onChange(of: titleFocused || focusedNote != nil) { _, focused in
+            editing?.isTextInputActive = focused
         }
         .onAppear {
             if let editing {

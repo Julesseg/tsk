@@ -6,14 +6,15 @@ import UIKit
 }
 
 private struct ActionFixtureView: View {
-    @State private var url = ProcessInfo.processInfo.environment["TSK_ACTION_FIXTURE_URL"] ?? "tsk://add?description=Fixture"
-    @State private var followingURLs = ProcessInfo.processInfo.environment["TSK_ACTION_FIXTURE_FOLLOWING_URLS"]?
-        .components(separatedBy: "\n") ?? []
-    @State private var callback = "No callback"
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var pendingURL: URL?
+    @State private var url = "tsk://add?description=Fixture"
+    @State private var requestID = ""
+    @State private var callback: URL?
     @State private var delivery = "Ready"
 
     var body: some View {
-        Form {
+        VStack(alignment: .leading, spacing: 16) {
             Text("tsk action caller").font(.headline)
             TextField("Task URL", text: $url, axis: .vertical)
                 .lineLimit(1...3)
@@ -21,15 +22,37 @@ private struct ActionFixtureView: View {
                 .accessibilityIdentifier("action-fixture-url")
             Button("Open task URL") {
                 guard let target = URL(string: url) else { delivery = "Invalid URL"; return }
-                callback = "No callback"
-                if !followingURLs.isEmpty { url = followingURLs.removeFirst() }
-                UIApplication.shared.open(target) { accepted in
-                    Task { @MainActor in delivery = accepted ? "Delivered" : "Rejected" }
-                }
-            }.accessibilityIdentifier("action-fixture-open")
+                open(target)
+            }.accessibilityIdentifier("action-fixture-open-" + requestID)
             Text(delivery).accessibilityIdentifier("action-fixture-delivery")
-            Text(callback).textSelection(.enabled).accessibilityIdentifier("action-fixture-callback")
+            if let callback {
+                Text("Received callback: \(callback.host ?? "")")
+                    .accessibilityValue(callback.absoluteString)
+                    .accessibilityIdentifier("action-fixture-callback-" + requestID)
+            }
         }
-        .onOpenURL { callback = $0.absoluteString }
+        .padding()
+        .onOpenURL { incoming in
+            guard incoming.host == "send" else { callback = incoming; return }
+            guard let target = URLComponents(url: incoming, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "url" })?.value,
+                  let action = URL(string: target), action.scheme == "tsk" else { return }
+            url = target
+            requestID = incoming.lastPathComponent
+            callback = nil
+            pendingURL = action
+        }
+        .onChange(of: scenePhase == .active ? pendingURL : nil) { _, target in
+            guard let target else { return }
+            pendingURL = nil
+            open(target)
+        }
+    }
+
+    private func open(_ target: URL) {
+        callback = nil
+        UIApplication.shared.open(target) { accepted in
+            Task { @MainActor in delivery = accepted ? "Delivered" : "Rejected" }
+        }
     }
 }

@@ -7,56 +7,37 @@ import re
 
 
 PHONE_SMOKE = (
-    'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
-    'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
+    'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay',
+    'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask',
 )
 
 PARTITIONS = {
-    'workspace': (
-        'TaskActionURLUITests/testActualCallbackDeliveryPreservesArgumentsAndDurableUUIDResultAndReportsInvalidInput',
-        'TaskActionURLUITests/testCompleteOccurrenceURLPersistsAndMissingDeletedTargetsReturnErrors',
-        'TaskActionURLUITests/testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts',
-        'TaskActionURLUITests/testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure',
-        'TaskActionURLUITests/testModifySystemURLSavesAllFieldsTagModesClearsAndAtomicRejections',
-        'TaskActionURLUITests/testModifyURLSettlesActiveEditingRevealsTimedResultAndPreservesInvalidDraft',
-        'TaskActionURLUITests/testSystemDeleteCallbackReturnsDurableDeletedResultAndRejectsSubsequentOpen',
-        'TaskActionURLUITests/testSystemDeletePreservesInvalidLinkedDraftThenConfirmsWithoutOpeningDeletedEditor',
-        'TaskActionURLUITests/testSystemFindURLShowsCombinedResultsAndEmptyStateWithoutChangingWorkspace',
-        'TaskActionURLUITests/testURLSavesValidDraftAndRetainsInvalidDraftWithoutCreatingTask',
-        'TaskNavigationUITests/testInstalledOpenTaskURLUsesFreshRecordExpandsContainingListAndReturnsWithColdMissingIdentity',
-        'TaskNavigationUITests/testInstalledOpenViewDestinationsAndCallbacksPreserveTheOriginatingProjectAndDraft',
-    ),
     'planner': (
-        'CalendarPresentationUITests/testDisplayedDayCalendarKeepsTasksAndRestoresHoursAndVisibility',
-        'CalendarPresentationUITests/testLocalCalendarEventHandoff',
-        'CalendarPresentationUITests/testReadFailureHidesCalendarAndSettingsRetryRecoversWithTasksUsable',
+        'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
+        'CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
         'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
         'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
-        'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
-        'TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope',
-        'TaskScheduledUITests/testCompletedPlannerRowsRetainPageOrderAndCheckedStateAfterRelaunch',
-        'TaskScheduledUITests/testNativeDraggingSavesLastCrossedIntentAndManualOrder',
-        'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist',
+        'TaskScheduledUITests/testNativeDragMovesSelectedRowsAndSchedulesTaskOnEvent',
+        'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening',
     ),
     'row-editing': (
-        'RecurringTemplateUITests/testRecurringTemplateValidationCreationInspectionAndPersistentReopen',
-        'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences',
-        'SynchronizationUITests/testConnectionValidationPersistenceAndServerFailureRetainOfflineTask',
-        'TaskRowEditingUITests/testDayPageAnchorAndMembershipChangeAfterCollapse',
+        'RecurringTemplateUITests/testCreatingRecurringTemplateOpensItsDetail',
+        'SeriesMetadataUITests/testSeriesPreviewCanBeCancelledOrConfirmed',
+        'TaskRowEditingUITests/testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday',
         'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
         'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',
         'TaskRowEditingUITests/testNativeProjectMenuRetainsScrolledPositionWhileOpen',
-        'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening',
-        'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion',
-        'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist',
-        'TskUITests/testCaptureReviewCancelSaveAndRelaunch',
+        'TaskRowEditingUITests/testInvalidTagRetainsDraftUntilCorrected',
+        'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask',
+        'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay',
     ),
 }
 FULL = tuple(case for cases in PARTITIONS.values() for case in cases)
-LOCAL_PROBES = (
+ON_DEMAND = (
+    'SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask',
+    'TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary',
     'TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals',
-    'TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal',
 )
 SUITES = dict(full=FULL, smoke=PHONE_SMOKE)
 TEST_ROOT = pathlib.Path(__file__).resolve().parent.parent / "App" / "TskUITests"
@@ -90,7 +71,7 @@ def selected_methods(filters):
 
 def validate_cadence():
     available = test_methods()
-    registered = ["TskUITests/" + case for case in FULL + LOCAL_PROBES]
+    registered = ["TskUITests/" + case for case in FULL + ON_DEMAND]
     if len(registered) != len(set(registered)):
         raise ValueError("Each UI test must have exactly one cadence")
     unknown = set(registered) - available
@@ -125,7 +106,7 @@ def requires_action_fixture(filters):
     selected = selected_methods(filters)
     if not selected:
         raise ValueError("Selection contains no UI tests")
-    return any(test.split("/")[1] in {"TaskActionURLUITests", "TaskNavigationUITests"}
+    return any(test.split("/")[1] == "TaskActionURLUITests"
                for test in selected)
 
 

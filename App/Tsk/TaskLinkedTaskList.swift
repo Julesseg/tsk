@@ -7,13 +7,15 @@ struct TaskLinkedTaskList: View {
     @State private var dayPaging: TaskDayPaging
     @State private var taskActionDraftID = UUID()
     private let workspaceControls: TaskWorkspaceControls?
+    private let onStoreAppear: ((TaskStore) -> Void)?
     private let openPlannerDay: ((Date) -> Void)?
     @Environment(TaskURLController.self) private var automation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(source: TaskStore, taskID: UUID, dayPaging: TaskDayPaging? = nil, workspaceControls: TaskWorkspaceControls? = nil,
-         openPlannerDay: ((Date) -> Void)? = nil) {
+         openPlannerDay: ((Date) -> Void)? = nil, onStoreAppear: ((TaskStore) -> Void)? = nil) {
+        self.onStoreAppear = onStoreAppear
         self.source = source
         self.workspaceControls = workspaceControls
         self.openPlannerDay = openPlannerDay
@@ -39,7 +41,7 @@ struct TaskLinkedTaskList: View {
         .overlay {
             if !showsTaskList, let workspaceControls {
                 GeometryReader { geometry in
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, availableWidth: geometry.size.width,
+                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry,
                                         controls: workspaceControls, openPlannerDay: openPlannerDay)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
@@ -63,6 +65,7 @@ struct TaskLinkedTaskList: View {
         .overlay { TaskRowDismissalOverlay(editing: store.rowEditing, close: { finish() }) }
         .modifier(TaskActionMessage(controller: automation, isActive: store.rowEditing?.parameter == nil && store.presentedTaskPanels.subtracting([taskActionDraftID]).isEmpty))
         .onAppear {
+            onStoreAppear?(store)
             source.presentedTaskPanels.insert(taskActionDraftID)
             source.taskActionDraftCommit = (taskActionDraftID, { [store] in await store.saveRowForTaskActionNavigation() })
         }

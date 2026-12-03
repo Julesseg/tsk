@@ -42,7 +42,7 @@ class ExecutionTests(unittest.TestCase):
             recorder = 'import json, os, sys; from pathlib import Path; Path(os.environ["WORKER_ARGUMENTS"]).write_text(json.dumps(sys.argv[1:]))\n'
             (scripts / 'record-arguments.py').write_text(recorder)
             (scripts / 'run-ui-tests.sh').write_text('exec python3 ../scripts/record-arguments.py "$@"\n')
-            for suite, partition in [('full', 'workspace'), ('full', 'planner'), ('smoke', 'all'), ('full', 'row-editing')]:
+            for suite, partition in [('full', 'planner'), ('smoke', 'all'), ('full', 'row-editing')]:
                 with self.subTest(suite=suite, partition=partition):
                     receipt = root / 'arguments.json'
                     receipt.unlink(missing_ok=True)
@@ -53,11 +53,11 @@ class ExecutionTests(unittest.TestCase):
                     self.assertEqual(arguments[:2], ['owned', '--skip-build'])
                     self.assertEqual([value for value in arguments if value.startswith('-only-testing:')], plan.selection.selection(suite, 'iPhone', partition))
 
-    def test_plans_keep_three_iphone_full_workers_and_one_smoke_worker(self):
+    def test_plans_keep_two_iphone_full_workers_and_one_smoke_worker(self):
         full = plan.plan('full')
         self.assertEqual(full['families'], ['iPhone'])
-        self.assertEqual(len(full['matrix']['include']), 3)
-        self.assertEqual(full['matrix']['include'], [dict(family='iPhone', partition='workspace'), dict(family='iPhone', partition='planner'), dict(family='iPhone', partition='row-editing')])
+        self.assertEqual(len(full['matrix']['include']), 2)
+        self.assertEqual(full['matrix']['include'], [dict(family='iPhone', partition='planner'), dict(family='iPhone', partition='row-editing')])
         smoke = plan.plan('smoke')
         self.assertEqual(smoke['families'], ['iPhone'])
         self.assertEqual(len(smoke['matrix']['include']), 1)

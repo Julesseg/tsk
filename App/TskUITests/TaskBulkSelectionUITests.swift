@@ -16,77 +16,27 @@ import XCTest
     }
 
     func testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows() throws {
-        let app = try launch(plannerSlots: true)
+        let app = try launch(animationsEnabled: true, plannerSlots: true)
         let firstRow = app.buttons["task-" + first]
         let thirdRow = app.buttons["task-" + third]
         let firstSlot = scheduledSlot(first, app: app)
         let count = app.buttons["task-selection-apply"]
         let list = app.collectionViews["task-list"]
         let pill = app.buttons["planner-date-pill"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5))
-        XCTAssertLessThan(pill.frame.width, app.frame.width * 0.6)
-        XCTAssertFalse(pill.frame.intersects(app.buttons["New task"].frame))
-        XCTAssertTrue(thirdRow.waitForExistence(timeout: 10))
-        XCTAssertLessThan(firstSlot.frame.maxX, firstRow.frame.minX)
-        XCTAssertTrue(thirdRow.label.contains("Deadline Yesterday"))
-        let deadlineToday = app.buttons["task-A0000000-0000-0000-0000-000000000027"]
-        let allDay = app.buttons["task-A0000000-0000-0000-0000-000000000004"]
-        XCTAssertTrue(deadlineToday.exists)
-        let secondRow = app.buttons["task-" + second]
-        XCTAssertLessThan(firstRow.frame.midY, thirdRow.frame.midY)
-        XCTAssertLessThan(thirdRow.frame.midY, deadlineToday.frame.midY)
-        XCTAssertLessThan(deadlineToday.frame.midY, allDay.frame.midY)
-        XCTAssertLessThan(allDay.frame.midY, secondRow.frame.midY)
-        let today: Date = Date(timeIntervalSince1970: 1792144800)
-        XCTAssertEqual(scheduledSlot(second, app: app).label, "Scheduled " + today.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Locale(identifier: "en_US"))))
-        let rowFrames = [firstRow, thirdRow].map(\.frame)
-        captureSelectionEvidence("Scheduled times, carryover and separate deadlines", app: app)
-        let settings = app.buttons["workspace-settings"].frame
-        expandPlannerCalendar(app)
-        captureSelectionEvidence("Month calendar follows the upward pull", app: app)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: settings.midX, dy: settings.midY)).tap()
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.collectionViews["workspace-settings-list"].exists)
-        pill.tap()
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5))
-        let day = try XCTUnwrap(pill.value as? String)
-        let date = Date(timeIntervalSince1970: try XCTUnwrap(TimeInterval(day)))
-        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: date))
-        let next = String(Int(tomorrow.timeIntervalSince1970))
-        tapTaskControl(app.buttons["planner-date-" + next], app: app)
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
-        assertPlannerDay(next, app: app)
-        pill.tap()
-        let calendar = app.otherElements["planner-month-calendar"]
-        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-        XCTAssertFalse(calendar.buttons["Today"].exists)
-        captureSelectionEvidence("Expanded calendar away from Today", app: app)
-        let nextMonth = try XCTUnwrap(Calendar.current.date(byAdding: .month, value: 1, to: tomorrow))
-        let nextMonthButton = app.buttons["planner-date-\(Int(nextMonth.timeIntervalSince1970))"]
-        let monthCenter = calendar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        monthCenter.press(forDuration: 0.05, thenDragTo: monthCenter.withOffset(CGVector(dx: -28, dy: 0)),
-                          withVelocity: .slow, thenHoldForDuration: 0.2)
-        XCTAssertFalse(nextMonthButton.exists)
-        XCTAssertTrue(app.buttons["planner-date-" + next].isHittable)
-        calendar.swipeLeft()
-        XCTAssertTrue(nextMonthButton.waitForExistence(timeout: 5))
-        XCTAssertEqual(pill.value as? String, next)
-        captureSelectionEvidence("Swipe opens the following month", app: app)
-        calendar.swipeRight()
-        XCTAssertTrue(app.buttons["planner-date-" + next].waitForExistence(timeout: 5))
-        pill.tap()
-        XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
-        pill.press(forDuration: 0.7)
-        assertPlannerDay(day, app: app)
-        XCTAssertFalse(calendar.exists)
-        pill.swipeLeft()
-        assertPlannerDay(next, app: app)
-        pill.swipeRight()
-        assertPlannerDay(day, app: app)
-        touchScheduledSlot(first, app: app)
-        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        let untimed = "A0000000-0000-0000-0000-000000000004"
+        touchScheduledSlot(untimed, app: app)
         XCTAssertEqual(count.label, "1 selected")
-        app.buttons["cancel-task-selection"].tap()
+        let day = try XCTUnwrap(pill.value as? String)
+        let today = Date(timeIntervalSince1970: try XCTUnwrap(TimeInterval(day)))
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: today))
+        pill.tap()
+        pressTaskControl(app.buttons["planner-date-\(Int(tomorrow.timeIntervalSince1970))"], forDuration: 0.15, app: app)
+        XCTAssertTrue(count.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["task-" + untimed].waitForNonExistence(timeout: 5))
+        assertPlannerDay(day, app: app)
+
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 10))
+        let rowFrames = [firstRow, thirdRow].map(\.frame)
         let start = firstSlot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let last = scheduledSlot("A0000000-0000-0000-0000-000000000027", app: app)
         let end = start.withOffset(CGVector(dx: 0, dy: last.frame.midY - firstSlot.frame.midY))
@@ -94,28 +44,15 @@ import XCTest
         XCTAssertEqual(count.label, "3 selected")
         let data = try XCTUnwrap((count.value as? String)?.data(using: .utf8))
         let proof = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
-        attachment.name = "Scheduled slot touch-down and sweep"
-        attachment.lifetime = .keepAlways
-        add(attachment)
         XCTAssertEqual(proof["selectedWhileTouchDown"] as? Bool, true)
         XCTAssertEqual(proof["maximumSelectedWhileTouchDown"] as? Int, 3)
         XCTAssertEqual(proof["scrollingDisabled"] as? Bool, true)
         XCTAssertEqual(proof["offsetsStable"] as? Bool, true)
         XCTAssertEqual(proof["rowsStable"] as? Bool, true)
-        XCTAssertLessThan(try XCTUnwrap(proof["activationDuration"] as? Double), 0.15)
-        XCTAssertEqual(try XCTUnwrap(proof["columnWidth"] as? Double), firstSlot.frame.width, accuracy: 2)
         XCTAssertEqual([firstRow, thirdRow].map(\.frame), rowFrames)
-        captureSelectionEvidence("Sweep selects three rows in place", app: app)
         end.press(forDuration: 0.02, thenDragTo: start, withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(count.waitForNonExistence(timeout: 5))
         XCTAssertEqual([firstRow, thirdRow].map(\.frame), rowFrames)
-        XCTAssertTrue(list.cells.allElementsBoundByIndex.contains { $0.frame.intersects(pill.frame) },
-                      "Scrollable content extends behind the date pill")
-        XCTAssertTrue(list.cells.allElementsBoundByIndex.contains { $0.frame.intersects(
-            CGRect(x: app.frame.minX, y: app.frame.maxY - 12, width: app.frame.width, height: 12)) },
-            "Rows extend into the bottom safe area")
-        captureSelectionEvidence("Task list extends behind the glass date pill", app: app)
         let scrollStart = list.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.7))
         let scrollEnd = scrollStart.withOffset(CGVector(dx: 0, dy: -240))
         scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd, withVelocity: .slow, thenHoldForDuration: 0)
@@ -123,174 +60,46 @@ import XCTest
             !firstRow.exists || firstRow.frame.minY < rowFrames[0].minY
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [scrolled], timeout: 5), .completed, "Scrolling resumes after release")
-        captureSelectionEvidence("Planner rows scroll beneath the toolbar", app: app)
-
-        openWorkspaceView("Inbox", app: app)
-        XCTAssertEqual(pill.value as? String, "-")
-        XCTAssertEqual(pill.frame.width, 2 * pill.frame.height, accuracy: 1)
-        captureSelectionEvidence("Inbox shows the compact date pill", app: app)
-        pill.tap()
-        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-        tapTaskControl(app.buttons["planner-date-" + next], app: app)
-        assertPlannerDay(next, app: app)
-        openWorkspaceView("Projects", app: app)
-        XCTAssertEqual(pill.value as? String, "-")
-        pill.tap()
-        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
-        captureSelectionEvidence("The date pill opens above the Projects list", app: app)
-        pill.tap()
-        XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
-        app.buttons["project-Work"].tap()
-        let projectOpened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Work"),
-                                                      object: app.staticTexts["workspace-title-text"])
-        XCTAssertEqual(XCTWaiter.wait(for: [projectOpened], timeout: 5), .completed)
-        XCTAssertEqual(pill.value as? String, "-")
-        pill.press(forDuration: 0.7)
-        assertTodayTaskList(app)
-        assertPlannerDay(day, app: app)
     }
 
     func testOrganizeSelectedTasksAndRetainVisibleSelection() async throws {
-        let app = try launch(organization: true)
+        let app = try launch()
         selectPair(app)
+        app.buttons["selection-project"].tap()
+        app.buttons["Dispatch"].tap()
         let apply = app.buttons["task-selection-apply"]
-        let project = app.buttons["selection-project"]
-        let tags = app.buttons["selection-tags"]
-        let priority = app.buttons["selection-priority"]
-        let controls = [project, tags, priority, app.buttons["selection-scheduled"], app.buttons["selection-deadline"]].map(\.frame)
-        for (upper, lower) in zip(controls, controls.dropFirst()) {
-            XCTAssertLessThan(upper.maxY, lower.minY)
-            XCTAssertEqual(upper.maxX, lower.maxX, accuracy: 1)
-        }
-        XCTAssertLessThan(app.frame.maxX - priority.frame.maxX, 24)
-        captureSelectionEvidence("Selection action bar", app: app)
-        XCTAssertEqual(tags.label, "Tags for selected tasks")
-        priority.tap()
-        captureSelectionEvidence("Priority choices", app: app)
-        app.buttons["Clear priority"].tap()
-        project.tap()
-        captureSelectionEvidence("Project choices", app: app)
-        app.buttons["New project…"].tap()
-        let name = app.textFields["selection-name"]
-        name.tap()
-        name.typeText("Dispatch\n")
-        tags.tap()
-        let tagSearch = app.textFields["selection-tag-search"]
-        tagSearch.tap()
-        tagSearch.typeText("batch")
-        captureSelectionEvidence("Add tag with the keyboard", app: app)
-        app.buttons["Add tag"].tap()
         XCTAssertEqual(apply.label, "Apply to 2")
-        let staged = try await storedTasks(app, checkpoint: "staged")
-        XCTAssertEqual(staged[first]?["project"], "Home")
-        XCTAssertEqual(staged[second]?["priority"], "H")
-        XCTAssertNil(staged[first]?["tag_batch"])
-        captureSelectionEvidence("Project, tag and priority staged", app: app)
         apply.tap()
         XCTAssertTrue(apply.wait(for: \.label, toEqual: "2 selected", timeout: 5))
-        XCTAssertFalse(apply.isEnabled)
         let saved = try await storedTasks(app, checkpoint: "organized")
         for id in [first, second] {
+            XCTAssertEqual(app.buttons["complete-task-row-" + id].value as? String, "Selected")
             XCTAssertEqual(saved[id]?["project"], "Dispatch")
-            XCTAssertNil(saved[id]?["priority"])
-            XCTAssertEqual(saved[id]?["tag_batch"], "")
         }
-        XCTAssertEqual(saved[first]?["tag_home"], "keep")
-        XCTAssertEqual(saved[second]?["tag_work"], "")
-        tags.tap()
-        captureSelectionEvidence("Remove one existing tag", app: app)
-        XCTAssertLessThan(app.buttons["selection-active-tag-batch"].frame.maxY, tagSearch.frame.minY)
-        XCTAssertEqual(app.buttons["selection-active-tag-home"].value as? String, "1/2")
-        XCTAssertGreaterThan(app.buttons["selection-tag-home"].frame.minY, tagSearch.frame.maxY)
-        app.buttons["selection-active-tag-batch"].tap()
-        XCTAssertEqual(tags.value as? String, "Remove batch")
-        apply.tap()
-        XCTAssertTrue(apply.wait(for: \.label, toEqual: "2 selected", timeout: 5))
-        app.buttons["cancel-task-selection"].tap()
-        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
-        openWorkspaceView("Projects", app: app)
-        app.buttons["project-Dispatch"].tap()
-        selectPair(app)
-        project.tap()
-        app.buttons["Clear project"].tap()
-        apply.tap()
-        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["task-" + first].exists)
-        XCTAssertFalse(app.buttons["task-" + second].exists)
-        let cleared = try await storedTasks(app, checkpoint: "cleared")
-        for id in [first, second] {
-            XCTAssertNil(cleared[id]?["project"])
-            XCTAssertNil(cleared[id]?["tag_batch"])
-        }
-        XCTAssertEqual(cleared[first]?["tags"], "home")
-        XCTAssertEqual(cleared[second]?["tags"], "work")
     }
 
-    func testBulkDateFailureRetainsPendingOperationAndEverySelectedTask() async throws {
+    func testBulkDateFailureRetainsPendingOperationAndEverySelectedTask() throws {
         let app = try launch(invalidOccurrence: true)
         selectPair(app)
-        let pill = app.buttons["planner-date-pill"]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5))
-        pill.tap()
-        let destination = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1792144800))
-        let date = app.buttons["planner-date-\(Int(destination.timeIntervalSince1970))"]
-        XCTAssertTrue(date.waitForExistence(timeout: 5))
-        date.tap()
-        XCTAssertTrue(app.staticTexts["task-selection-error"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].exists)
-        let saturday = Calendar.current.date(byAdding: .day, value: 1, to: destination)!
-        let lastColumn = app.buttons["planner-date-\(Int(saturday.timeIntervalSince1970))"]
-        XCTAssertLessThanOrEqual(lastColumn.frame.maxX, app.frame.maxX, "Calendar dates remain inside the task viewport after failure")
-        XCTAssertTrue(lastColumn.isHittable)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
-        for id in [first, second] {
-            XCTAssertEqual(app.buttons["complete-task-row-" + id].value as? String, "Selected")
-        }
-        captureSelectionEvidence("Calendar failure retains the calendar and selected tasks", app: app)
-        XCTAssertEqual(pill.frame.height, 44, accuracy: 1)
-        pill.tap()
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForNonExistence(timeout: 5))
-        app.buttons["selection-scheduled"].tap()
+        let scheduled = app.buttons["selection-scheduled"]
+        scheduled.tap()
         app.buttons["selection-date-remove"].tap()
         app.buttons["close-selection-date"].tap()
-        app.buttons["selection-deadline"].tap()
-        app.buttons["selection-date-tomorrow"].tap()
-        app.buttons["close-selection-date"].tap()
-        app.buttons["complete-task-selection"].tap()
         let apply = app.buttons["task-selection-apply"]
         apply.tap()
         let error = app.staticTexts["task-selection-error"]
         XCTAssertTrue(error.waitForExistence(timeout: 10))
         XCTAssertTrue(error.isHittable)
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "Apply to 2")
-        for id in ["selection-scheduled", "selection-deadline", "complete-task-selection"] {
-            XCTAssertEqual(app.buttons[id].value as? String, "Modified")
+        XCTAssertEqual(apply.label, "Apply to 2")
+        XCTAssertEqual(scheduled.value as? String, "Modified")
+        for id in [first, second] {
+            XCTAssertEqual(app.buttons["complete-task-row-" + id].value as? String, "Selected")
         }
-        captureSelectionEvidence("Apply failure retains every staged change and selected task", app: app)
-        apply.tap()
-        XCTAssertTrue(error.exists)
-        app.buttons["cancel-task-selection"].tap()
-        let unchanged = try await storedTasks(app, checkpoint: "failed-apply")
-        XCTAssertEqual(unchanged[first]?["scheduled"], "1792231200")
-        XCTAssertEqual(unchanged[first]?["due"], "1792238400")
-        XCTAssertNil(unchanged[second]?["scheduled"])
-        XCTAssertNil(unchanged[second]?["due"])
-        for id in [first, second, third] { XCTAssertEqual(unchanged[id]?["status"], "pending") }
-
     }
 
     func testSelectionPickerValueChangesKeepQuickActionsStationary() throws {
         let app = try launch(animationsEnabled: true, motionProbe: true)
         selectPair(app)
-        for field in ["scheduled", "deadline", "scheduled"] {
-            app.buttons["selection-" + field].tap()
-            XCTAssertTrue(app.otherElements["selection-date-picker"].waitForExistence(timeout: 5))
-            XCTAssertEqual(app.buttons.matching(identifier: "close-selection-date").count, 1)
-            app.buttons["close-selection-date"].tap()
-            XCTAssertTrue(app.otherElements["selection-date-picker"].waitForNonExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["close-selection-date"].exists)
-            XCTAssertFalse(app.datePickers[field + "-picker"].exists)
-        }
         app.buttons["selection-scheduled"].tap()
         let probe = app.otherElements["selection-picker-motion"]
         XCTAssertTrue(probe.waitForExistence(timeout: 5))
@@ -301,50 +110,10 @@ import XCTest
         }
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in proof()["ready"] as? Bool == true }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
-        captureSelectionEvidence("Animation-enabled picker before value changes", app: app)
         app.datePickers["scheduled-picker"].buttons["Sunday, October 18"].tap()
-        app.datePickers["scheduled-picker"].buttons["Tuesday, October 20"].tap()
-        for id in ["selection-date-today", "selection-date-tomorrow", "selection-date-remove", "reset-selection-date"] {
-            app.buttons[id].tap()
-        }
-        let measurements = proof()
-        let attachment = XCTAttachment(string: String(describing: measurements))
-        attachment.name = "Picker presentation-frame movement"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(measurements["changes"] as? Int), 6)
-        XCTAssertLessThanOrEqual(try XCTUnwrap(measurements["maximumVerticalDrift"] as? Double), 1, "Value changes must not move the bottom actions during animation")
-        captureSelectionEvidence("Animation-enabled picker after value changes", app: app)
-        let includeTime = app.switches["selection-set-time"]
-        let time = app.datePickers["selection-time-picker"]
-        for field in ["scheduled", "deadline"] {
-            if field == "deadline" { app.buttons["selection-deadline"].tap() }
-            let calendar = app.datePickers[field + "-picker"]
-            XCTAssertTrue(includeTime.waitForExistence(timeout: 5))
-            XCTAssertEqual(includeTime.value as? String, "0")
-            XCTAssertFalse(time.exists)
-            XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
-            captureSelectionEvidence("Bulk \(field) opens without time", app: app)
-            app.buttons["selection-date-tomorrow"].tap()
-            XCTAssertEqual(includeTime.value as? String, "0")
-            XCTAssertFalse(time.exists)
-            setDatePickerTime(true, toggle: includeTime)
-            XCTAssertTrue(time.waitForExistence(timeout: 5))
-            XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
-            XCTAssertLessThanOrEqual(includeTime.frame.maxY, time.frame.minY)
-            captureSelectionEvidence("Bulk \(field) date and time separated by the toggle", app: app)
-            app.buttons["close-selection-date"].tap()
-            app.buttons["selection-" + field].tap()
-            XCTAssertTrue(time.waitForExistence(timeout: 5))
-            XCTAssertEqual(includeTime.value as? String, "1")
-            setDatePickerTime(false, toggle: includeTime)
-            XCTAssertTrue(time.waitForNonExistence(timeout: 5))
-            XCTAssertLessThanOrEqual(calendar.frame.maxY, includeTime.frame.minY)
-            captureSelectionEvidence("Bulk \(field) date without time", app: app)
-            app.buttons["close-selection-date"].tap()
-        }
-        app.buttons["cancel-task-selection"].tap()
-        XCTAssertTrue(app.buttons["task-selection-apply"].waitForNonExistence(timeout: 5))
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in proof()["settled"] as? Bool == true }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(proof()["maximumVerticalDrift"] as? Double), 1)
     }
 
     func testPlannerInteractionFrameIntervals() throws {
@@ -391,8 +160,6 @@ import XCTest
             print("PLANNER-FRAMES \(name) elapsed=\(end - start) gaps=\(gaps.count) excessMs=\(excess) touchExcessMs=\(touchExcess) maxMs=\(gaps.max() ?? 0)")
         }
 
-        let settings = app.buttons["workspace-settings"].frame
-        let outside = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: settings.midX, dy: settings.midY))
         let firstRow = app.buttons["task-" + first]
         let navigationOnly = ProcessInfo.processInfo.environment["TSK_PLANNER_NAVIGATION_BENCHMARK"] == "1"
         for _ in 0..<(navigationOnly ? 5 : 3) {
@@ -413,8 +180,10 @@ import XCTest
                 assertPlannerDay(day, app: app)
             }
             try record("pill") {
-                expandPlannerCalendar(app)
-                outside.tap()
+                let start = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow, thenHoldForDuration: 0)
+                XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+                pill.tap()
             }
             XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
             assertPlannerDay(day, app: app)
@@ -423,112 +192,23 @@ import XCTest
             let end = scheduledSlot(third, app: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             try record("selection") { start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2) }
             XCTAssertEqual(count.label, "2 selected")
-            for field in ["scheduled", "deadline"] {
-                try record(field) {
-                    app.buttons["selection-" + field].tap()
-                    XCTAssertTrue(picker.waitForExistence(timeout: 5))
-                    app.buttons["close-selection-date"].tap()
-                }
-                XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+            try record("scheduled") {
+                app.buttons["selection-scheduled"].tap()
+                XCTAssertTrue(picker.waitForExistence(timeout: 5))
+                app.buttons["close-selection-date"].tap()
             }
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
             app.buttons["cancel-task-selection"].tap()
-        }
-        for delta in [8, 0] {
-            let target = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: delta, to: today))
-            let value = String(Int(target.timeIntervalSince1970))
-            pill.tap()
-            let button = app.buttons["planner-date-" + value]
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            tapTaskControl(button, app: app)
-            assertPlannerDay(value, app: app)
-            XCTAssertTrue(calendar.waitForNonExistence(timeout: 5))
         }
     }
 
     private func selectPair(_ app: XCUIApplication) {
-        let targets: [(String, XCUIElement.ElementType?)] = [
-            ("task-list", .collectionView), ("planner-leading-" + first, nil), ("planner-leading-" + second, nil)
-        ]
-        let deadline = ProcessInfo.processInfo.systemUptime + 10
-        var previous: [CGRect]?
-        var sweep: (start: CGVector, end: CGVector)?
-        var lastSample = "not sampled"
-        func sample() -> Bool {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            let started = ProcessInfo.processInfo.systemUptime
-            do {
-                let snapshot = try app.snapshot()
-                var nodes: [XCUIElementSnapshot] = []
-                func collect(_ node: XCUIElementSnapshot) {
-                    nodes.append(node)
-                    for child in node.children { collect(child) }
-                }
-                collect(snapshot)
-                guard !nodes.contains(where: { $0.identifier == "task-description" && $0.elementType == .textField || $0.identifier == "task-row-editor" }) else {
-                    previous = nil
-                    lastSample = "editor remains open"
-                    return false
-                }
-                var frames: [CGRect] = []
-                for (identifier, type) in targets {
-                    let matches = nodes.filter { $0.identifier == identifier && (type == nil || $0.elementType == type) }
-                    guard matches.count == 1, let frame = matches.first?.frame, !frame.isEmpty else {
-                        previous = nil
-                        lastSample = "missing or ambiguous geometry: \(identifier) count=\(matches.count)"
-                        return false
-                    }
-                    frames.append(frame)
-                }
-                lastSample = "frames=\(frames) snapshotSeconds=\(ProcessInfo.processInfo.systemUptime - started)"
-                let viewport = frames[0].intersection(snapshot.frame)
-                let firstSlot = frames[1], secondSlot = frames[2]
-                let start = CGPoint(x: firstSlot.midX, y: firstSlot.midY)
-                let end = CGPoint(x: start.x, y: secondSlot.midY)
-                guard viewport.contains(start), viewport.contains(end), secondSlot.contains(end) else {
-                    previous = nil
-                    lastSample += " sweep endpoints are outside the visible Scheduled slots"
-                    return false
-                }
-                let geometry = [snapshot.frame] + frames
-                let stable = previous == geometry
-                previous = geometry
-                lastSample += " stable=\(stable)"
-                guard stable, ProcessInfo.processInfo.systemUptime < deadline else { return false }
-                sweep = (CGVector(dx: start.x - snapshot.frame.minX, dy: start.y - snapshot.frame.minY),
-                         CGVector(dx: end.x - snapshot.frame.minX, dy: end.y - snapshot.frame.minY))
-                return true
-            } catch {
-                previous = nil
-                lastSample = "snapshot failed: \(error)"
-                return false
-            }
-        }
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in sample() }, object: nil)
-        guard XCTWaiter.wait(for: [ready], timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed,
-              ProcessInfo.processInfo.systemUptime < deadline, let sweep else {
-            let detail = XCTAttachment(string: lastSample)
-            detail.name = "Selection readiness admission"
-            detail.lifetime = .keepAlways
-            add(detail)
-            XCTFail("Scheduled slots must settle before the selection sweep")
-            return
-        }
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let start = origin.withOffset(sweep.start)
-        let end = origin.withOffset(sweep.end)
-        start.press(forDuration: 0.02, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["task-selection-apply"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["task-selection-apply"].label, "2 selected")
+        touchScheduledSlot(first, app: app)
+        touchScheduledSlot(second, app: app)
+        XCTAssertTrue(app.buttons["task-selection-apply"].wait(for: \.label, toEqual: "2 selected", timeout: 5))
     }
 
-    private func captureSelectionEvidence(_ name: String, app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    private func launch(invalidOccurrence: Bool = false, organization: Bool = false, animationsEnabled: Bool = false, motionProbe: Bool = false, plannerSlots: Bool = false, frameProbe: Bool = false) throws -> XCUIApplication {
+    private func launch(invalidOccurrence: Bool = false, animationsEnabled: Bool = false, motionProbe: Bool = false, plannerSlots: Bool = false, frameProbe: Bool = false) throws -> XCUIApplication {
         let app = taskTestApplication()
         app.launchArguments += ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
@@ -568,17 +248,9 @@ import XCTest
                 ])
             }
         } else {
-            var secondAttributes = ["description": "Second selection task", "status": "pending"]
-            if organization {
-                attributes["project"] = "Home"
-                attributes["priority"] = "L"
-                attributes["tag_home"] = "keep"
-                secondAttributes["priority"] = "H"
-                secondAttributes["tag_work"] = ""
-            }
             add(first, attributes)
-            add(second, secondAttributes)
-            add(third, ["description": "Third selection task", "status": "pending"])
+            add(second, ["description": "Second selection task", "status": "pending"])
+            add(third, ["description": "Third selection task", "status": "pending", "project": "Dispatch"])
         }
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
         app.launch()

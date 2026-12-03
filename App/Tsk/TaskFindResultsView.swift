@@ -1,20 +1,13 @@
 import SwiftUI
 import TskCore
 
-struct TaskFindResults: Identifiable {
-    let id = UUID()
-    let tasks: [TaskRecord]
-}
-
 struct TaskFindResultsView: View {
     @Environment(\.dismiss) private var dismiss
     let results: TaskFindResults
     let store: TaskStore
 
     private var currentTasks: [TaskRecord] {
-        results.tasks.compactMap { result in
-            store.allTasks.first { $0.id == result.id && $0.status != "deleted" }
-        }
+        results.currentTasks(in: store)
     }
 
     var body: some View {

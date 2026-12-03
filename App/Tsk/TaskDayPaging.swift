@@ -37,14 +37,9 @@ final class TaskDayPaging {
     private let animateSnap: Animate
     @ObservationIgnored private var sourceDay: Date?
 
-    var expanded = false {
-        didSet { if expanded { pendingJump = nil } }
+    var isCalendarVisible = false {
+        didSet { if isCalendarVisible { pendingJump = nil } }
     }
-    static let pillHeight: CGFloat = 44
-    static let verticalPadding: CGFloat = 8
-    static var collapsedNavigatorHeight: CGFloat { pillHeight + 2 * verticalPadding }
-    var calendarPullDistance: CGFloat?
-    var isCalendarVisible: Bool { expanded || (calendarPullDistance ?? 0) < 0 }
     @ObservationIgnored var navigatorBounds = CGRect.zero
     var pages: [Date: [TaskRecord]] = [:]
     var calendars: [Date: TodayCalendarSnapshot] = [:]
@@ -54,14 +49,6 @@ final class TaskDayPaging {
                       completionCriteria: .removed, move, completion: finished)
     }) {
         self.animateSnap = animateSnap
-    }
-
-    func settleCalendar(distance: CGFloat, velocity: CGFloat, reduceMotion: Bool, cancelled: Bool) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-            let projected = distance + velocity * 0.15
-            if !cancelled, abs(projected) >= 75 { expanded = projected < 0 }
-            calendarPullDistance = nil
-        }
     }
 
     func drag(distance: CGFloat, width: CGFloat, store: TaskStore) {

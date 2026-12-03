@@ -10,16 +10,11 @@ import uuid
 
 
 CHECKPOINTS = {
-    'TaskActionURLUITests/testFindAndAddCallbacksReportPagesSizeLimitsAndDurableDeliveryFailure': ['failed-delivery'],
-    'TaskActionURLUITests/testCompleteURLReturnsRichSavedTaskRevealsItAndProtectsNestedDrafts': ['repeated-completion'],
-    'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['staged', 'organized', 'cleared'],
-    'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask': ['failed-apply'],
-    'TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion': ['edited', 'completed'],
-    'SeriesMetadataUITests/testSeriesMetadataPreviewCancelSaveAndPersistentFutureOccurrences': ['saved'],
-    'TaskScheduledUITests/testNonMidnightScheduledEditsKeepOtherDatesAndPersist': ['saved'],
-    'TskUITests/testCaptureReviewCancelSaveAndRelaunch': ['saved'],
-    'TaskRowEditingUITests/testSupportingInformationEditsKeepTheExpandedDraftAndPersist': ['saved'],
-    'TaskRowEditingUITests/testOrganizationSelectionClearingInvalidTagsAndReopening': ['tagged', 'cleared'],
+    'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection': ['organized'],
+    'TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask': ['completed'],
+    'TaskScheduledUITests/testUntimedMidnightBecomesTimedAndSurvivesReopening': ['saved'],
+    'TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay': ['saved'],
+    'TaskRowEditingUITests/testInvalidTagRetainsDraftUntilCorrected': ['tagged'],
 }
 REQUEST = re.compile(r'^TSK_NATIVE_READBACK_REQUEST ([A-Fa-f0-9-]{36})$')
 

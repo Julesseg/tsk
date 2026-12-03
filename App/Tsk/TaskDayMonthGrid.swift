@@ -21,12 +21,14 @@ struct TaskDayMonthGrid: UIViewRepresentable {
     let minimum: Date?
     let expanded: Bool
     let choose: (Date) -> Void
+    let swipe: (CGFloat, CGFloat, UIGestureRecognizer.State) -> Void
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
 
     func makeUIView(context: Context) -> Grid { grid }
 
     func updateUIView(_ grid: Grid, context: Context) {
+        grid.monthPan.update = swipe
         grid.choose = choose
         grid.accessibilityElementsHidden = !expanded
         grid.isUserInteractionEnabled = expanded
@@ -34,7 +36,10 @@ struct TaskDayMonthGrid: UIViewRepresentable {
         grid.display(month: start, calendar: calendar, locale: locale, selected: selected, minimum: minimum, interactive: expanded)
     }
 
-    static func dismantleUIView(_ grid: Grid, coordinator: ()) { grid.choose = nil }
+    static func dismantleUIView(_ grid: Grid, coordinator: ()) {
+        grid.monthPan.update = nil
+        grid.choose = nil
+    }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Grid, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 300, height: uiView.gridHeight)
@@ -53,14 +58,16 @@ struct TaskDayMonthGrid: UIViewRepresentable {
         private let weekdays = (0..<7).map { _ in UILabel() }
         private var buttons: [UIButton] = []
         private let highlight = UIView()
+        let monthPan = TaskMonthPan()
         var choose: ((Date) -> Void)?
 
         private var weekdayHeight: CGFloat { max(24, ceil(UIFont.preferredFont(forTextStyle: .caption1).lineHeight)) }
         private var rowHeight: CGFloat { max(40, ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight)) }
-        var gridHeight: CGFloat { weekdayHeight + CGFloat((padding + dates.count + 6) / 7) * rowHeight }
+        var gridHeight: CGFloat { weekdayHeight + 6 * rowHeight }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
+            addGestureRecognizer(monthPan)
             highlight.isUserInteractionEnabled = false
             addSubview(highlight)
             for label in weekdays {

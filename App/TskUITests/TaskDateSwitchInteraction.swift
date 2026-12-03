@@ -1,10 +1,5 @@
 import XCTest
 
-enum TaskTextSelection {
-    case editMenu
-    case paragraph
-}
-
 private enum TaskControlKeyboardRequirement {
     case none, dismissal, visible
 }
@@ -313,130 +308,18 @@ extension XCTestCase {
         }
     }
 
-    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, keyboardTimeout: TimeInterval = 5, beforeSample: ((TimeInterval) -> Void)? = nil, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    func focusTaskText(_ element: XCUIElement, app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 5), file: file, line: line)
-        tapTaskControl(element, app: app, beforeSample: beforeSample, file: file, line: line)
-        guard beforeSample != nil || prepareKeyboard != nil else {
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: keyboardTimeout), "Text input has no keyboard: \(element)", file: file, line: line)
-            return
-        }
-        let allowance: TimeInterval = beforeSample == nil ? keyboardTimeout : TaskControlReadinessPolicy.accessibilityAdmissionTimeout
-        let deadline = ProcessInfo.processInfo.systemUptime + allowance
-        func sample() -> Bool {
-            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            beforeSample?(deadline)
-            guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            if let prepareKeyboard {
-                guard prepareKeyboard(deadline), ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            }
-            return app.keyboards.firstMatch.exists && ProcessInfo.processInfo.systemUptime < deadline
-        }
-        var ready = sample()
-        let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        if !ready, remaining > 0 {
-            let keyboard = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in sample() }, object: nil)
-            ready = XCTWaiter.wait(for: [keyboard], timeout: remaining) == .completed && ProcessInfo.processInfo.systemUptime < deadline
-        }
-        XCTAssertTrue(ready, "Text input has no keyboard: \(element)", file: file, line: line)
+        tapTaskControl(element, app: app, file: file, line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), file: file, line: line)
     }
 
-    func replaceTaskText(_ element: XCUIElement, with value: String, app: XCUIApplication, selection: TaskTextSelection = .editMenu, keyboardTimeout: TimeInterval = 5, prepareKeyboard: ((TimeInterval) -> Bool)? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        focusTaskText(element, app: app, keyboardTimeout: keyboardTimeout, prepareKeyboard: prepareKeyboard, file: file, line: line)
-        let previous = element.value as? String ?? ""
-        if !previous.isEmpty && previous != element.placeholderValue {
-            switch selection {
-            case .editMenu:
-                element.press(forDuration: 1.1)
-                let started = ProcessInfo.processInfo.systemUptime
-                let deadline = started + 5
-                let controls = app.descendants(matching: .any).matching(NSPredicate(
-                    format: "label == %@ AND (elementType == %d OR elementType == %d)",
-                    "Select All", XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue
-                ))
-                var selected: TaskNativeMenuOptionGeometry?
-                var lastSample = "not sampled"
-                func sample() -> Bool {
-                    guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-                    selected = nil
-                    let readStarted = ProcessInfo.processInfo.systemUptime
-                    do {
-                        let application = try app.snapshot()
-                        var pending: [any XCUIElementSnapshot] = [application]
-                        var matches: [any XCUIElementSnapshot] = []
-                        while let snapshot = pending.popLast() {
-                            if snapshot.label == "Select All", snapshot.elementType == .menuItem || snapshot.elementType == .button {
-                                matches.append(snapshot)
-                            }
-                            pending.append(contentsOf: snapshot.children)
-                        }
-                        lastSample = "nativeCandidates=\(matches.count) snapshotSeconds=\(ProcessInfo.processInfo.systemUptime - readStarted)"
-                        guard ProcessInfo.processInfo.systemUptime < deadline, matches.count == 1, let snapshot = matches.first,
-                              snapshot.isEnabled else { return false }
-                        let applicationFrame = application.frame
-                        let windows = applicationFrame.isEmpty ? application.children.filter { $0.elementType == .window }.map(\.frame) : []
-                        guard let geometry = TaskNativeMenuOptionGeometry(frame: snapshot.frame, ancestorFrames: [applicationFrame])
-                            .visibleInApplication(applicationFrame, windowFrames: windows) else { return false }
-                        let hittable = controls.firstMatch.isHittable
-                        lastSample += " enabled=\(snapshot.isEnabled) hittable=\(hittable) readSeconds=\(ProcessInfo.processInfo.systemUptime - readStarted) geometry=\(geometry)"
-                        guard ProcessInfo.processInfo.systemUptime < deadline, hittable else { return false }
-                        selected = geometry
-                        return true
-                    } catch {
-                        lastSample = "readSeconds=\(ProcessInfo.processInfo.systemUptime - readStarted) snapshotError=\(error)"
-                        return false
-                    }
-                }
-                let immediate = sample()
-                var result: XCTWaiter.Result?
-                let remaining = deadline - ProcessInfo.processInfo.systemUptime
-                if !immediate, remaining > 0 {
-                    let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in sample() }, object: nil)
-                    result = XCTWaiter.wait(for: [ready], timeout: remaining)
-                }
-                let elapsed = ProcessInfo.processInfo.systemUptime - started
-                guard immediate || result == .completed, elapsed < 5, let selectAll = selected else {
-                    let reason = elapsed >= 5 ? "deadline expired" : selected == nil ? "native menu absent" : "waiter did not complete"
-                    let waiter = result.map { String(describing: $0) } ?? "not entered"
-                    recordTaskInteraction(app, detail: "Native Select All was not ready for \(element); reason=\(reason) immediate=\(immediate) waiter=\(waiter) elapsed=\(elapsed)s \(lastSample)")
-                    XCTFail("Text replacement has no ready native Select All control", file: file, line: line)
-                    return
-                }
-                let origin = selectAll.ancestorFrames[0]
-                app.coordinate(withNormalizedOffset: .zero)
-                    .withOffset(CGVector(dx: selectAll.frame.midX - origin.minX, dy: selectAll.frame.midY - origin.minY)).tap()
-            case .paragraph:
-                element.tap(withNumberOfTaps: 3, numberOfTouches: 1)
-            }
-        }
-        element.typeText(XCUIKeyboardKey.delete.rawValue)
-        guard assertTaskText(element, equals: "", file: file, line: line) else {
-            recordTaskInteraction(app, detail: "Replacement did not clear \(element)")
-            return
-        }
-        if !value.isEmpty { element.typeText(value) }
-        assertTaskText(element, equals: value, file: file, line: line)
-    }
-
-    @discardableResult
-    func assertTaskText(_ element: XCUIElement, equals value: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
-        let deadline = ProcessInfo.processInfo.systemUptime + 5
-        func matchesValue() -> Bool {
-            guard let snapshot = try? element.snapshot() else { return false }
-            let current = snapshot.value as? String ?? ""
-            return current == value || value.isEmpty && current == snapshot.placeholderValue
-        }
-        var acknowledged = matchesValue() && ProcessInfo.processInfo.systemUptime < deadline
-        let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        if !acknowledged, remaining > 0 {
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                ProcessInfo.processInfo.systemUptime < deadline && matchesValue() && ProcessInfo.processInfo.systemUptime < deadline
-            }, object: nil)
-            acknowledged = XCTWaiter.wait(for: [ready], timeout: remaining) == .completed && ProcessInfo.processInfo.systemUptime < deadline
-        }
-        XCTAssertTrue(acknowledged, "Text value did not settle within five seconds", file: file, line: line)
-        let matches = matchesValue()
-        XCTAssertTrue(matches, "Text value differs", file: file, line: line)
-        return acknowledged && matches
+    func replaceTaskText(_ element: XCUIElement, with value: String, file: StaticString = #filePath, line: UInt = #line) {
+        element.tap()
+        element.typeKey("a", modifierFlags: .command)
+        element.typeText(value)
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed, "Expected field value: \(value)", file: file, line: line)
     }
 
     @discardableResult

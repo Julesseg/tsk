@@ -4,95 +4,110 @@ import TskCore
 struct TaskDayNavigator: View {
     let store: TaskStore
     let paging: TaskDayPaging
-    let availableWidth: CGFloat
+    let controls: TaskWorkspaceControls?
     var openPlannerDay: ((Date) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var calendarHeight: CGFloat = 0
-    @State private var retainingCalendar = false
-    @State private var monthGrid = TaskDayMonthGrid.Cache()
+    @State private var windowBottomInset: CGFloat = 0
+    @State private var calendarHeight: CGFloat = 340
+    @State private var calendarSession = UUID()
 
-    private var expanded: Bool { paging.expanded }
+    static let rowHeight: CGFloat = 44
+    static let compactHeight: CGFloat = 64
+    private var compact: PresentationDetent { .height(Self.compactHeight) }
+    // The native expanded detent adds the window’s bottom inset to its requested height.
+    private var expanded: PresentationDetent { .height(Self.compactHeight + calendarHeight - windowBottomInset) }
+
     private var calendar: Calendar { .autoupdatingCurrent }
     private var canChooseDate: Bool { !store.isSelectionPressActive && !store.isSelectionGestureActive && store.rowEditing == nil && !store.isSaving }
-    private var canPage: Bool { store.isDayPage && !store.isSelectingTasks && store.taskDrag == nil && !expanded }
+    private var canPage: Bool { store.isDayPage && !store.isSelectingTasks && store.taskDrag == nil && !paging.isCalendarVisible }
     private var today: Date { calendar.startOfDay(for: store.currentDate) }
     private var canReturnToToday: Bool {
         canChooseDate && !store.isSelectingTasks && store.taskDrag == nil && (!store.isDayPage || store.displayedDay != today)
     }
     private var isScheduling: Bool { !store.selectedTaskIDs.isEmpty }
-    private var openWidth: CGFloat { min(336, max(0, availableWidth - 32)) }
-    private var visibleHeight: CGFloat { min(calendarHeight, max(0, (expanded ? calendarHeight : 0) - (paging.calendarPullDistance ?? 0))) }
-    private var openness: CGFloat { calendarHeight > 0 ? visibleHeight / calendarHeight : 0 }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 22 + 14 * openness) }
-    private var settleAnimation: Animation? { reduceMotion ? nil : .easeOut(duration: 0.18) }
 
     var body: some View {
-        TaskDayPillWidth(expandedWidth: openWidth, openness: openness) {
-            dateLabel.accessibilityHidden(true)
-        }
-        .padding(.top, visibleHeight)
-        .overlay(alignment: .top) {
-            if paging.isCalendarVisible || retainingCalendar {
-                TaskDayMonthCalendar(store: store, grid: monthGrid, width: max(0, openWidth - 24),
-                                     canChooseDate: canChooseDate, expanded: expanded, choose: chooseDate)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .frame(width: openWidth)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarHeight = $0 }
-                    .frame(height: visibleHeight, alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(expanded && paging.calendarPullDistance == nil)
-                    .accessibilityHidden(!expanded)
-            }
-        }
-        .clipShape(shape)
-        .contentShape(shape)
-        .background {
-            Color.clear.contentShape(shape).onTapGesture {}
-        }
-        .glassEffect(.regular, in: shape)
-        .overlay(alignment: .bottom) {
-            TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint, canReturnToToday: canReturnToToday,
-                             activate: { if canChooseDate { setExpanded(!expanded) } },
-                             returnToToday: returnToToday, pan: pan)
-                .frame(height: TaskDayPaging.pillHeight)
-        }
-        .accessibilityElement(children: .contain)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
-        .animation(paging.calendarPullDistance == nil ? settleAnimation : nil, value: openness)
-        .padding(.horizontal, 16)
-        .padding(.vertical, TaskDayPaging.verticalPadding)
-        .frame(maxWidth: .infinity)
-        .task(id: paging.isCalendarVisible) {
-            if paging.isCalendarVisible { retainingCalendar = true }
-            else if retainingCalendar {
-                if !reduceMotion {
-                    do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    bar(width: geometry.size.width)
+                    TaskDayMonthCalendar(store: store, width: geometry.size.width - 32,
+                                         canChooseDate: canChooseDate, choose: chooseDate)
+                        .id(calendarSession)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarHeight = $0 }
+                        .accessibilityHidden(!paging.isCalendarVisible || geometry.size.height <= Self.compactHeight)
                 }
-                retainingCalendar = false
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDisabled(!paging.isCalendarVisible)
+            .accessibilityIdentifier("planner-sheet-content")
+        }
+        .presentationDetents([compact, expanded], selection: Binding(
+            get: { paging.isCalendarVisible ? expanded : compact },
+            set: { detent in
+                if detent == expanded || detent == compact { paging.isCalendarVisible = detent == expanded }
+            }
+        ))
+        .presentationDragIndicator(.hidden)
+        .presentationContentInteraction(.resizes)
+        .presentationBackgroundInteraction(.enabled(upThrough: compact))
+        .interactiveDismissDisabled()
+        .onChange(of: paging.isCalendarVisible) { _, visible in
+            if !visible { calendarSession = UUID() }
+        }
+        .onChange(of: store.completionContext) { _, _ in closeCalendar() }
+    }
+
+    func bar(width: CGFloat, allowsDateNavigation: Bool = true) -> some View {
+        HStack(spacing: 8) {
+            if let workspace = controls?.workspace {
+                TaskWorkspaceControls.menu(workspace)
+            } else {
+                Color.clear.frame(width: Self.rowHeight)
+            }
+            dateLabel
+                .accessibilityHidden(allowsDateNavigation)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if allowsDateNavigation {
+                        TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
+                                         windowBottomInset: $windowBottomInset, canReturnToToday: canReturnToToday,
+                                         activate: toggleCalendar, returnToToday: returnToToday) { distance, velocity, state in
+                            pan(distance: distance, velocity: velocity, state: state, width: width)
+                        }
+                    }
+                }
+            if let controls {
+                Button(action: controls.capture) {
+                    Image(systemName: "plus").frame(width: Self.rowHeight, height: Self.rowHeight)
+                        .background(.quaternary, in: Circle())
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("New task")
+                .accessibilityIdentifier("new-task")
+            } else {
+                Color.clear.frame(width: Self.rowHeight)
             }
         }
-        .onChange(of: store.completionContext) { _, _ in setExpanded(false) }
-        .onDisappear { paging.calendarPullDistance = nil }
+        .font(.title2)
+        .buttonStyle(.plain)
+        .frame(height: Self.rowHeight)
+        .padding(.horizontal, (Self.compactHeight - Self.rowHeight) / 2)
+        .frame(height: Self.compactHeight)
     }
 
     private var dateLabel: some View {
         Group {
             if store.isDayPage {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.left").font(.caption2.weight(.semibold))
-                    dayLabel
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                }
-                .padding(.horizontal, 16)
+                dayLabel
             } else {
-                TaskDateDash().frame(minWidth: 2 * TaskDayPaging.pillHeight)
+                TaskDateDash()
             }
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.title3.weight(.semibold))
         .lineLimit(1)
-        .frame(height: TaskDayPaging.pillHeight)
+        .frame(height: Self.rowHeight)
     }
 
     private var dayLabel: some View {
@@ -114,37 +129,36 @@ struct TaskDayNavigator: View {
     }
 
     private var pillHint: String {
-        if expanded { return "Tap or swipe down to close the month calendar" }
+        if paging.isCalendarVisible { return "Tap or swipe down to collapse the calendar." }
         if isScheduling { return "Tap to schedule selected tasks" }
         let browse = store.isDayPage ? "Swipe left or right to browse days. " : ""
         let hold = canReturnToToday ? " Hold to go to Today." : ""
         return browse + "Swipe up or tap to open the month calendar." + hold
     }
 
-    private func pan(axis: Axis, distance: CGPoint, velocity: CGPoint, state: UIGestureRecognizer.State) {
+    private func pan(distance: CGPoint, velocity: CGPoint, state: UIGestureRecognizer.State, width: CGFloat) {
+        guard canPage && canChooseDate else { return }
         switch state {
         case .began, .changed:
-            guard canChooseDate else { return }
-            if axis == .vertical { paging.calendarPullDistance = distance.y }
-            else if canPage { paging.drag(distance: distance.x, width: availableWidth, store: store) }
-        case .ended, .cancelled:
-            let cancelled = state == .cancelled || !canChooseDate
-            if axis == .vertical {
-                paging.settleCalendar(distance: distance.y, velocity: velocity.y, reduceMotion: reduceMotion, cancelled: cancelled)
-            } else if canPage && !cancelled {
-                paging.settle(distance: distance.x, velocity: velocity.x, width: availableWidth, store: store, reduceMotion: reduceMotion, cancelled: false)
-            } else { paging.cancelDrag(store: store, reduceMotion: reduceMotion) }
+            paging.drag(distance: distance.x, width: width, store: store)
+        case .ended, .cancelled, .failed:
+            paging.settle(distance: distance.x, velocity: velocity.x, width: width, store: store,
+                          reduceMotion: reduceMotion, cancelled: state != .ended)
         default: break
         }
     }
 
-    private func setExpanded(_ value: Bool) {
-        guard expanded != value else { return }
-        withAnimation(settleAnimation) { paging.expanded = value }
+    private func toggleCalendar() {
+        guard canChooseDate else { return }
+        withAnimation { paging.isCalendarVisible.toggle() }
+    }
+
+    private func closeCalendar() {
+        withAnimation { paging.isCalendarVisible = false }
     }
 
     private func returnToToday() {
-        setExpanded(false)
+        closeCalendar()
         navigate(to: today)
     }
 
@@ -153,10 +167,10 @@ struct TaskDayNavigator: View {
         if store.isSelectingTasks {
             guard date >= today else { return }
             Task {
-                await store.scheduleSelection(on: date) { setExpanded(false) }
+                await store.scheduleSelection(on: date) { closeCalendar() }
             }
         } else {
-            setExpanded(false)
+            closeCalendar()
             navigate(to: date)
         }
     }
@@ -172,13 +186,14 @@ struct TaskDayNavigator: View {
     }
 }
 
-private struct TaskDayPillInput: UIViewRepresentable {
+struct TaskDayPillInput: UIViewRepresentable {
     let day: Date?
     let hint: String
+    @Binding var windowBottomInset: CGFloat
     let canReturnToToday: Bool
     let activate: () -> Void
     let returnToToday: () -> Void
-    let pan: (Axis, CGPoint, CGPoint, UIGestureRecognizer.State) -> Void
+    let pan: (CGPoint, CGPoint, UIGestureRecognizer.State) -> Void
 
     func makeUIView(context: Context) -> Input { Input() }
 
@@ -190,7 +205,7 @@ private struct TaskDayPillInput: UIViewRepresentable {
         input.accessibilityCustomActions = canReturnToToday ? [input.todayAction] : nil
     }
 
-    final class Pan: UIPanGestureRecognizer {
+    class Pan: UIPanGestureRecognizer {
         private var touchOrigin = CGPoint.zero
         var didEnd: ((CGPoint, CGPoint) -> Void)?
 
@@ -215,9 +230,8 @@ private struct TaskDayPillInput: UIViewRepresentable {
         }
     }
 
-    final class Input: UIView {
+    final class Input: UIView, UIGestureRecognizerDelegate {
         var actions: TaskDayPillInput?
-        private var axis: Axis?
         let hold = UILongPressGestureRecognizer()
         lazy var todayAction = UIAccessibilityCustomAction(name: "Go to Today") { [weak self] _ in
             guard let actions = self?.actions, actions.canReturnToToday else { return false }
@@ -233,7 +247,8 @@ private struct TaskDayPillInput: UIViewRepresentable {
             accessibilityTraits = .button
             let pan = Pan(target: self, action: #selector(panned))
             pan.maximumNumberOfTouches = 1
-            pan.didEnd = { [weak self] distance, velocity in self?.pan(distance: distance, velocity: velocity, state: .ended) }
+            pan.delegate = self
+            pan.didEnd = { [weak self] distance, velocity in self?.actions?.pan(distance, velocity, .ended) }
             hold.addTarget(self, action: #selector(held))
             hold.allowableMovement = 8
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -244,34 +259,37 @@ private struct TaskDayPillInput: UIViewRepresentable {
 
         required init?(coder: NSCoder) { fatalError() }
 
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if let inset = window?.safeAreaInsets.bottom, let actions, actions.windowBottomInset != inset {
+                actions.windowBottomInset = inset
+            }
+        }
+
         override func accessibilityActivate() -> Bool { tapped(); return true }
         @objc private func tapped() { actions?.activate() }
         @objc private func held() { if hold.state == .began { actions?.returnToToday() } }
 
         @objc private func panned(_ recognizer: Pan) {
             guard recognizer.state != .ended else { return }
-            pan(distance: recognizer.distance(to: recognizer.location(in: window)), velocity: recognizer.velocity(in: window), state: recognizer.state)
+            actions?.pan(recognizer.distance(to: recognizer.location(in: window)), recognizer.velocity(in: window), recognizer.state)
         }
 
-        private func pan(distance: CGPoint, velocity: CGPoint, state: UIGestureRecognizer.State) {
-            if axis == nil {
-                let direction = distance == .zero ? velocity : distance
-                axis = abs(direction.y) > abs(direction.x) ? .vertical : .horizontal
-            }
-            if let axis { actions?.pan(axis, distance, velocity, state) }
-            if state == .ended || state == .cancelled { axis = nil }
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? Pan else { return true }
+            let speed = pan.velocity(in: window)
+            return abs(speed.x) > abs(speed.y)
         }
     }
 }
 
 private struct TaskDayMonthCalendar: View {
     let store: TaskStore
-    let grid: TaskDayMonthGrid.Cache
     let width: CGFloat
     let canChooseDate: Bool
-    let expanded: Bool
     let choose: (Date) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var grid = TaskDayMonthGrid.Cache()
     @State private var browsedMonth: Date?
     @State private var offset: CGFloat = 0
     @State private var settling: UUID?
@@ -286,7 +304,7 @@ private struct TaskDayMonthCalendar: View {
         let months = [previous, activeMonth, next].compactMap { $0 }
         let pages = Array(zip(months, grid.views(for: months)))
         let isScheduling = store.isSelectingTasks
-        VStack(spacing: 4) {
+        return VStack(spacing: 4) {
             if isScheduling {
                 Text("Schedule \(store.selectedTaskIDs.count) selected").font(.subheadline.weight(.semibold))
             }
@@ -304,9 +322,10 @@ private struct TaskDayMonthCalendar: View {
                                 Rectangle().frame(width: max(0, width - 88))
                                     .offset(x: -width * (side + offset))
                             }
+                            .gesture(TaskMonthSwipe(update: handleMonthPan))
                         TaskDayMonthGrid(grid: view, month: date, selected: store.displayedDay,
                                          minimum: isScheduling ? calendar.startOfDay(for: store.currentDate) : nil,
-                                         expanded: expanded && active, choose: choose)
+                                         expanded: active, choose: choose, swipe: handleMonthPan)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity)
@@ -326,26 +345,26 @@ private struct TaskDayMonthCalendar: View {
                 }
                 .disabled(settling != nil)
             }
+            if isScheduling, let error = store.error {
+                Text(error)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("task-selection-error")
+            }
             if store.isSaving { ProgressView("Saving selected tasks") }
         }
         .contentShape(Rectangle())
-        .gesture(TaskMonthSwipe(enabled: expanded && canChooseDate, update: pan))
         .disabled(!canChooseDate)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(expanded ? "planner-month-calendar" : "")
-        .onChange(of: expanded) { _, open in
-            if !open {
-                withAnimation(nil) {
-                    settling = nil
-                    offset = 0
-                    browsedMonth = nil
-                }
-            }
-        }
+        .accessibilityIdentifier("planner-month-calendar")
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
-    private func pan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State) {
-        guard settling == nil else { return }
+    private func handleMonthPan(distance: CGFloat, velocity: CGFloat, phase: UIGestureRecognizer.State) {
+        guard canChooseDate, settling == nil else { return }
         switch phase {
         case .began, .changed:
             offset = min(1, max(-1, distance / max(1, width)))
@@ -390,14 +409,7 @@ private struct TaskMonthPages: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 300
         let pageProposal = ProposedViewSize(width: width, height: nil)
-        let current = subviews[activeIndex].sizeThatFits(pageProposal).height
-        let neighbor = activeIndex + (offset < 0 ? 1 : -1)
-        var height = current
-        if offset != 0, subviews.indices.contains(neighbor) {
-            let adjacent = subviews[neighbor].sizeThatFits(pageProposal).height
-            height += (adjacent - current) * min(1, abs(offset))
-        }
-        return CGSize(width: width, height: height)
+        return CGSize(width: width, height: subviews[activeIndex].sizeThatFits(pageProposal).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -409,59 +421,36 @@ private struct TaskMonthPages: Layout {
     }
 }
 
-private struct TaskMonthSwipe: UIGestureRecognizerRepresentable {
-    let enabled: Bool
-    let update: (CGFloat, CGFloat, UIGestureRecognizer.State) -> Void
+final class TaskMonthPan: TaskDayPillInput.Pan, UIGestureRecognizerDelegate {
+    var update: ((CGFloat, CGFloat, UIGestureRecognizer.State) -> Void)?
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Direction { Direction() }
-
-    func makeUIGestureRecognizer(context: Context) -> TaskDayPillInput.Pan {
-        let pan = TaskDayPillInput.Pan()
-        pan.delegate = context.coordinator
-        pan.maximumNumberOfTouches = 1
-        return pan
+    init() {
+        super.init(target: nil, action: nil)
+        maximumNumberOfTouches = 1
+        delegate = self
+        addTarget(self, action: #selector(moved))
+        didEnd = { [weak self] distance, velocity in self?.update?(distance.x, velocity.x, .ended) }
     }
 
-    func updateUIGestureRecognizer(_ pan: TaskDayPillInput.Pan, context: Context) {
-        pan.isEnabled = enabled
-        pan.didEnd = { distance, velocity in update(distance.x, velocity.x, .ended) }
+    @objc private func moved() {
+        guard state != .ended else { return }
+        update?(distance(to: location(in: view?.window)).x, velocity(in: view?.window).x, state)
     }
 
-    func handleUIGestureRecognizerAction(_ pan: TaskDayPillInput.Pan, context: Context) {
-        guard pan.state != .ended else { return }
-        let distance = pan.distance(to: pan.location(in: pan.view?.window))
-        update(distance.x, pan.velocity(in: pan.view?.window).x, pan.state)
-    }
-
-    final class Direction: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? TaskDayPillInput.Pan else { return false }
-            let distance = pan.distance(to: pan.location(in: pan.view?.window))
-            return abs(distance.x) > abs(distance.y) * 1.5
-        }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let travel = distance(to: location(in: view?.window))
+        return abs(travel.x) > abs(travel.y) * 1.5
     }
 }
 
-private struct TaskDayPillWidth: Layout {
-    let expandedWidth: CGFloat
-    var openness: CGFloat
+private struct TaskMonthSwipe: UIGestureRecognizerRepresentable {
+    let update: (CGFloat, CGFloat, UIGestureRecognizer.State) -> Void
 
-    var animatableData: CGFloat {
-        get { openness }
-        set { openness = newValue }
-    }
+    func makeUIGestureRecognizer(context: Context) -> TaskMonthPan { TaskMonthPan() }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let label = subviews[0].sizeThatFits(.unspecified)
-        let closed = min(label.width, expandedWidth)
-        let progress = min(1, max(0, openness))
-        return CGSize(width: closed + (expandedWidth - closed) * progress, height: label.height)
-    }
+    func updateUIGestureRecognizer(_ pan: TaskMonthPan, context: Context) { pan.update = update }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
-                          proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
-    }
+    func handleUIGestureRecognizerAction(_ pan: TaskMonthPan, context: Context) {}
 }
 
 private struct TaskDayLabelSide: LayoutValueKey {

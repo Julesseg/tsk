@@ -219,8 +219,9 @@ private actor CaptureReplica: TaskReplica {
     let editing = try #require(store.rowEditing)
     await editing.setExpanded(true, reduceMotion: true)
     editing.draft.taskDraft.description = "Saved before navigation"
-    #expect(await store.prepareForTaskActionNavigation())
-    try await store.openNavigation(manager.navigationDestination(taskID: original.id))
+    let controller = TaskURLController { _ in Issue.record("Unexpected callback"); return false }
+    controller.navigate = store.openNavigation
+    await controller.receive(try #require(URL(string: "tsk://open-task?id=" + original.id.uuidString)), store: store)
     #expect(store.rowEditing?.draft.original.id == original.id)
     #expect(store.rowEditing?.isExpanded == true)
     #expect(store.query == .unfinished)
@@ -228,6 +229,56 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.selectedWorkspaceView == .today)
     #expect(store.rowEditing == nil)
     #expect(try await manager.tasks().count == 2)
+}
+
+@MainActor @Test func completeURLProtectsDraftAndReportsUndeliverableCallbackAfterSaving() async throws {
+    let manager = TaskManager(replica: CaptureReplica())
+    let original = try await manager.create(TaskDraft(description: "Original"))
+    let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
+    var callbacks: [URL] = []
+    let controller = TaskURLController { url in
+        callbacks.append(url)
+        return url.host == "error"
+    }
+    controller.navigate = store.openNavigation
+    store.selectWorkspaceView(.inbox)
+    await store.reload()
+    store.expandRow(original)
+    let edit = try #require(store.rowEditing)
+    await edit.setExpanded(true, reduceMotion: true)
+    edit.draft.taskDraft.description = " "
+    let request = try #require(URL(string: "tsk://complete?id=" + original.id.uuidString + "&x-success=caller%3A%2F%2Fdone&x-error=caller%3A%2F%2Ferror"))
+    await controller.receive(request, store: store)
+    #expect(store.rowEditing === edit)
+    #expect(edit.error != nil)
+    #expect(callbacks.map(\.host) == ["error"])
+    #expect(try await manager.task(id: original.id).status == "pending")
+
+    edit.draft.taskDraft.description = "Saved draft"
+    await controller.receive(request, store: store)
+    #expect(callbacks.map(\.host) == ["error", "done"])
+    #expect(controller.message?.contains(original.id.uuidString) == true)
+    #expect(controller.message?.contains("callback could not be delivered") == true)
+    let saved = try await manager.task(id: original.id)
+    #expect(saved.description == "Saved draft")
+    #expect(saved.status == "completed")
+}
+
+@MainActor @Test func queuedFindShowsSavedMatchAndRemovesItAfterDeletion() async throws {
+    let manager = TaskManager(replica: CaptureReplica())
+    let task = try await manager.create(TaskDraft(description: "Train"))
+    let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
+    let controller = TaskURLController { _ in Issue.record("Unexpected callback"); return false }
+    await controller.receive(try #require(URL(string: "tsk://find?description=train")), store: nil)
+    controller.navigate = store.openNavigation
+    await controller.executePending(in: store)
+    let results = try #require(controller.findResults)
+    #expect(results.currentTasks(in: store).map(\.id) == [task.id])
+
+    await controller.receive(try #require(URL(string: "tsk://delete?id=" + task.id.uuidString)), store: store)
+    #expect(controller.deletedTaskID == task.id)
+    #expect(controller.findResults?.id == results.id)
+    #expect(results.currentTasks(in: store).isEmpty)
 }
 
 @MainActor @Test func navigationFailureRetainsDraftPickerAndNestedGateUntilSuccessfulSave() async throws {

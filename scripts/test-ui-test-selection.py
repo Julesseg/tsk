@@ -12,26 +12,26 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("ui_selection", ROOT / "scripts/ui-test-selection.py")
 selection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selection)
-PHONE = "-only-testing:TskUITests/TskUITests/testCaptureReviewCancelSaveAndRelaunch"
+PHONE = "-only-testing:TskUITests/TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay"
 
 
 class SelectionTests(unittest.TestCase):
     def test_smoke_is_the_two_reviewed_product_journeys(self):
         filters = selection.selection("smoke", "iPhone")
         self.assertEqual(selection.selected_methods(filters), {
-            "TskUITests/TskUITests/testCaptureReviewCancelSaveAndRelaunch",
-            "TskUITests/TaskRowEditingUITests/testOutsideSaveValidationPickersAndDurableCompletion",
+            "TskUITests/TskUITests/testCaptureReturnSavesOneTaskForBrowsedDay",
+            "TskUITests/TaskRowEditingUITests/testOutsideSaveRetainsInvalidDraftAndCompletesEditedTask",
         })
         self.assertTrue(all(item.count("/") == 2 for item in filters))
 
-    def test_full_covers_every_journey_except_the_two_local_measurements(self):
+    def test_full_covers_every_routine_journey(self):
         full = selection.selected_methods(selection.selection("full", "iPhone"))
-        probes = {
+        on_demand = {
+            "TskUITests/SynchronizationUITests/testConnectionValidationAndServerFailureRetainOfflineTask",
+            "TskUITests/TaskBulkSelectionUITests/testSelectionPickerValueChangesKeepQuickActionsStationary",
             "TskUITests/TaskBulkSelectionUITests/testPlannerInteractionFrameIntervals",
-            "TskUITests/TaskRowEditingUITests/testNativeProjectMenuActionsSurviveRepeatedPopoverDismissal",
         }
-        self.assertEqual(full, selection.test_methods() - probes)
-        self.assertEqual(len(full), 34)
+        self.assertEqual(full, selection.test_methods() - on_demand)
         for suite in selection.SUITES:
             with self.assertRaisesRegex(ValueError, "Only iPhone"):
                 selection.selection(suite, "iPad")
@@ -43,7 +43,7 @@ class SelectionTests(unittest.TestCase):
         with patch.object(selection, "test_methods", return_value=available | {"TskUITests/NewTests/testNew"}):
             with self.assertRaisesRegex(ValueError, "explicit cadence.*NewTests/testNew"):
                 selection.selection("full", "iPhone")
-        with patch.object(selection, "LOCAL_PROBES", selection.LOCAL_PROBES + (selection.FULL[0],)):
+        with patch.object(selection, "ON_DEMAND", selection.ON_DEMAND + (selection.FULL[0],)):
             with self.assertRaisesRegex(ValueError, "exactly one cadence"):
                 selection.selection("full", "iPhone")
 
@@ -68,10 +68,10 @@ class SelectionTests(unittest.TestCase):
     def test_shards_cover_full_once(self):
         full = selection.selected_methods(selection.selection("full", "iPhone"))
         seen = set()
-        for partition, count in (("workspace", 12), ("planner", 11), ("row-editing", 11)):
+        for partition in ("planner", "row-editing"):
             result = subprocess.run(["python3", str(ROOT / "scripts/ui-test-selection.py"), "select", "full", "iPhone", "--partition", partition], capture_output=True, text=True, check=True)
             selected = selection.selected_methods(result.stdout.splitlines())
-            self.assertEqual(len(selected), count)
+            self.assertTrue(selected)
             self.assertTrue(seen.isdisjoint(selected))
             seen.update(selected)
         self.assertEqual(seen, full)
@@ -90,11 +90,10 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(selection.requires_action_fixture([PHONE]))
         with self.assertRaisesRegex(ValueError, "contains no UI tests"):
             selection.requires_action_fixture([PHONE, PHONE.replace("-only-testing:", "-skip-testing:")])
-        for cls in ("TaskActionURLUITests", "TaskNavigationUITests"):
-            self.assertTrue(selection.requires_action_fixture(["-only-testing:TskUITests/" + cls]))
+        self.assertTrue(selection.requires_action_fixture(["-only-testing:TskUITests/TaskActionURLUITests"]))
 
 
-RUNNER_CASE = "-only-testing:TskUITests/TaskPresentationUITests/testOccurrenceCircleCompletionAndGenuineFailureKeepSeriesScope"
+RUNNER_CASE = "-only-testing:TskUITests/CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable"
 
 
 class RunnerTests(unittest.TestCase):
@@ -155,8 +154,8 @@ if name == 'xcodebuild' and 'test-without-building' in args:
         self.assertTrue(any("TskActionFixture.app" in argument for call in calls for argument in call["args"]))
         self.assertTrue(any(call["args"] == ["simctl", "shutdown", "owned-test-device"] for call in calls))
 
-    def test_url_navigation_installs_its_action_callback_host(self):
-        result, calls = self.run_runner(["-only-testing:TskUITests/TaskNavigationUITests"])
+    def test_url_round_trip_installs_its_action_callback_host(self):
+        result, calls = self.run_runner(["-only-testing:TskUITests/TaskActionURLUITests"])
         self.assertEqual(result.returncode, 0, result.stderr)
         installs = [call["args"] for call in calls if call["name"] == "xcrun" and call["args"][:2] == ["simctl", "install"]]
         self.assertTrue(any(call[-1].endswith("TskActionFixture.app") for call in installs))

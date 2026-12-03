@@ -7,6 +7,18 @@ import AppKit
 @preconcurrency import EventKit
 import TskCore
 
+@available(iOS 16.0, macOS 13.0, *)
+public extension CalendarEventSnapshot {
+    var calendarURL: URL? {
+        let parts = eventID.split(separator: ":", maxSplits: 1)
+        let item = parts.last.map(String.init) ?? eventID
+        var link = URLComponents()
+        link.scheme = "x-apple-calevent"
+        link.host = parts.count == 2 ? String(parts[0]) : calendarID
+        return link.url?.appending(component: item)
+    }
+}
+
 public enum CalendarReadError: Error, LocalizedError, Equatable, Sendable {
     case accessRequired, accessNotReady, invalidWindow, invalidEvent
     public var errorDescription: String? {

@@ -24,11 +24,12 @@ extension XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "Paging must snap to the expected day", file: file, line: line)
     }
 
-    @MainActor func expandPlannerCalendar(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let pill = app.buttons["planner-date-pill"]
-        let start = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)), withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.otherElements["planner-month-calendar"].waitForExistence(timeout: 5), file: file, line: line)
+    @MainActor func seedTaskRecords(_ records: [String: [String: String]], in app: XCUIApplication) throws {
+        let fixture: [[String: Any]] = records.map { id, attributes in
+            ["id": id, "attributes": attributes.map { ["key": $0.key, "value": $0.value] }]
+        }
+        let data = try JSONSerialization.data(withJSONObject: fixture)
+        app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: data, as: UTF8.self)
     }
 
     @MainActor func openWorkspaceView(_ title: String, app: XCUIApplication, beforeSample: ((TimeInterval) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) {
@@ -54,18 +55,11 @@ extension XCTestCase {
         return bottom
     }
 
-    @MainActor func selectDoneTasks(_ app: XCUIApplication) {
-        openLegacyTaskList("done", title: "Done", app: app)
-    }
-
     @MainActor func selectAllTasks(_ app: XCUIApplication) {
-        openLegacyTaskList("unfinished", title: "All unfinished", app: app)
-    }
-
-    @MainActor private func openLegacyTaskList(_ view: String, title: String, app: XCUIApplication) {
+        let title = "All unfinished"
         let heading = app.staticTexts["workspace-title-text"]
         if heading.exists && heading.label == title { return }
-        app.open(URL(string: "tsk://open-view?view=" + view)!)
+        XCUIDevice.shared.system.open(URL(string: "tsk://open-view?view=unfinished")!)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in heading.exists && heading.label == title }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
     }

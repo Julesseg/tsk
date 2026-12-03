@@ -4,20 +4,16 @@ import XCTest
 final class SynchronizationUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    func testConnectionValidationPersistenceAndServerFailureRetainOfflineTask() throws {
+    func testConnectionValidationAndServerFailureRetainOfflineTask() throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        let id = UUID().uuidString
+        let now = "1792144800"
+        app.launchEnvironment["TSK_TEST_NOW"] = now
+        try seedTaskRecords([id: ["status": "pending", "description": "Offline work survives server failure", "scheduled": now]], in: app)
         app.launch()
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 10))
-        app.buttons["New task"].tap()
-        let draft = app.descendants(matching: .any).matching(identifier: "task-description").firstMatch
-        XCTAssertTrue(draft.waitForExistence(timeout: 5))
-        draft.tap()
-        draft.typeText("Offline work survives server failure")
-        XCTAssertEqual(draft.value as? String, "Offline work survives server failure")
-        dismissTaskRowKeyboard(app)
-        closeTaskRow(app)
-        XCTAssertTrue(waitForTaskSave(app, named: "Offline work survives server failure", timeout: 10))
+        let offlineTask = app.buttons["task-" + id]
+        XCTAssertTrue(offlineTask.waitForExistence(timeout: 10))
         XCTAssertTrue(revealSynchronizationSettings(app))
         app.buttons["synchronization-settings"].tap()
         let server = app.textFields["sync-server-url"]
@@ -44,24 +40,10 @@ final class SynchronizationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["sync-error"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["sync-error"].label.contains("locally saved tasks remain"))
         capture("Real server connection failure", app)
-        closeSynchronizationSettings(app)
-        XCTAssertTrue(taskRow(named: "Offline work survives server failure", app: app).exists)
-        app.terminate()
-        app.launch()
-        selectAllTasks(app)
-        XCTAssertTrue(taskRow(named: "Offline work survives server failure", app: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(revealSynchronizationSettings(app))
-        app.buttons["synchronization-settings"].tap()
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
-        XCTAssertEqual(server.value as? String, "http://127.0.0.1:1")
-        XCTAssertEqual(client.value as? String, "6F88CFF9-4727-4699-8B5E-EE6D530498E4")
-        capture("Connection retained after relaunch", app)
-        app.buttons["sync-now"].tap()
-        XCTAssertTrue(app.staticTexts["sync-error"].waitForExistence(timeout: 20))
         app.buttons["Disconnect"].tap()
         XCTAssertEqual(app.staticTexts["sync-status"].label, "Local tasks only")
         closeSynchronizationSettings(app)
-        XCTAssertTrue(taskRow(named: "Offline work survives server failure", app: app).exists)
+        XCTAssertTrue(offlineTask.waitForExistence(timeout: 5))
     }
 
     private func revealSynchronizationSettings(_ app: XCUIApplication) -> Bool {

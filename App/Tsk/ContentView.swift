@@ -12,7 +12,10 @@ struct ContentView: View {
     @State private var synchronization: SynchronizationStore
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
+    @State private var daySheetSuspended = false
+    @State private var keyboardVisible = false
     @State private var isShowingSettings = false
+    @State private var linkedStore: TaskStore?
     @State private var selectedTaskID: UUID?
     @State private var path: [UUID] = []
     @State private var linkedTaskPresentationID = UUID()
@@ -27,7 +30,7 @@ struct ContentView: View {
         _opportunities = State(initialValue: SynchronizationOpportunities(manager: store.manager))
     }
 
-    var body: some View {
+    private var workspaceWithEditor: some View {
         calendarWorkspace
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
                 guard let editing = store.rowEditing, editing.isExpanded,
@@ -38,14 +41,30 @@ struct ContentView: View {
             .overlay {
                 TaskRowDismissalOverlay(editing: store.rowEditing, close: { closeRow() })
             }
-            .overlay {
-                if dayPaging.expanded {
-                    PlannerCalendarDismissal(paging: dayPaging) {
-                        dayPaging.expanded = false
-                    }
-                    .ignoresSafeArea(.container)
-                }
-            }
+    }
+
+    private var presentsDaySheet: Binding<Bool> {
+        Binding(get: {
+            footerStore.rowEditing == nil && !keyboardVisible && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+                automation.findResults == nil && automation.message == nil
+        }, set: { _ in })
+    }
+
+    private var daySheet: TaskDayNavigator {
+        let openDay: ((Date) -> Void)? = selectedTaskID == nil ? nil : { day in openPlannerDayFromLinkedTask(day) }
+        return TaskDayNavigator(store: footerStore, paging: dayPaging, controls: footerControls, openPlannerDay: openDay)
+    }
+
+    var body: some View {
+        workspaceWithEditor
+            .sheet(isPresented: presentsDaySheet, onDismiss: {
+                dayPaging.isCalendarVisible = false
+                if isRequestingCapture { beginCapture() }
+            }) { daySheet }
+            .environment(\.workspaceKeyboardVisible, keyboardVisible)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
+            .onPreferenceChange(TaskDaySheetSuspended.self) { daySheetSuspended = $0 }
             .environment(\.taskRowActions, TaskRowActions(close: { closeRow() }))
     }
 
@@ -92,6 +111,12 @@ struct ContentView: View {
         }
     }
 
+    private var footerStore: TaskStore { selectedTaskID == nil ? store : linkedStore ?? store }
+
+    private var footerControls: TaskWorkspaceControls {
+        selectedTaskID == nil ? workspaceControls : TaskWorkspaceControls(workspace: nil, capture: capture)
+    }
+
     private var workspaceControls: TaskWorkspaceControls {
         TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture)
     }
@@ -105,24 +130,23 @@ struct ContentView: View {
 
     private var projectsWorkspace: some View {
         NavigationStack(path: $projectPath) {
-            List {
-                projectLink("No project", selection: .unassigned)
-                ForEach(store.availableProjects.map { UTF8String($0) }) { project in
-                    projectLink(project.rawValue, selection: .project(project.rawValue))
+            GeometryReader { geometry in
+                List {
+                    projectLink("No project", selection: .unassigned)
+                    ForEach(store.availableProjects.map { UTF8String($0) }) { project in
+                        projectLink(project.rawValue, selection: .project(project.rawValue))
+                    }
+                    if store.availableProjects.isEmpty {
+                        Text("Add a project when creating or editing a task.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                if store.availableProjects.isEmpty {
-                    Text("Add a project when creating or editing a task.")
-                        .foregroundStyle(.secondary)
+                .accessibilityIdentifier("projects-list")
+                .contentMargins(.bottom, TaskWorkspaceFooter.reservedHeight, for: .scrollContent)
+                .overlay(alignment: .bottom) {
+                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry, controls: workspaceControls)
                 }
             }
-            .contentMargins(.bottom, TaskDayPaging.collapsedNavigatorHeight, for: .scrollContent)
-            .overlay {
-                GeometryReader { geometry in
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, availableWidth: geometry.size.width, controls: workspaceControls)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-            }
-            .accessibilityIdentifier("projects-list")
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -151,7 +175,8 @@ struct ContentView: View {
 
     @ViewBuilder private func taskDestination(_ id: UUID) -> some View {
         TaskLinkedTaskList(source: store, taskID: id, dayPaging: dayPaging,
-                           workspaceControls: TaskWorkspaceControls(workspace: nil, capture: capture), openPlannerDay: openPlannerDayFromLinkedTask)
+                           workspaceControls: TaskWorkspaceControls(workspace: nil, capture: capture),
+                           openPlannerDay: openPlannerDayFromLinkedTask, onStoreAppear: { linkedStore = $0 })
             .id(linkedTaskPresentationID)
     }
 
@@ -357,8 +382,15 @@ struct ContentView: View {
     }
 
     private func capture() {
-        guard !isRequestingCapture else { return }
-        isRequestingCapture = true
+        guard !isRequestingCapture, store.rowEditing?.isCapture != true else { return }
+        let dismissSheet = presentsDaySheet.wrappedValue
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isRequestingCapture = true }
+        if !dismissSheet { beginCapture() }
+    }
+
+    private func beginCapture() {
         if store.rowEditing == nil {
             selectedTaskID = nil
             if isProjectWorkspace {
@@ -425,43 +457,5 @@ struct TaskRowDismissalOverlay: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-    }
-}
-
-private struct PlannerCalendarDismissal: UIViewRepresentable {
-    let paging: TaskDayPaging
-    let dismiss: () -> Void
-
-    func makeUIView(context: Context) -> DismissButton {
-        let button = DismissButton()
-        button.accessibilityLabel = "Close month calendar"
-        button.accessibilityIdentifier = "dismiss-planner-calendar"
-        button.addTarget(button, action: #selector(DismissButton.closeCalendar), for: .touchUpInside)
-        return button
-    }
-
-    func updateUIView(_ button: DismissButton, context: Context) {
-        button.paging = paging
-        button.dismiss = dismiss
-    }
-
-    final class DismissButton: UIButton {
-        weak var paging: TaskDayPaging?
-        var dismiss: (() -> Void)?
-
-        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-            super.point(inside: point, with: event) && paging?.navigatorBounds.contains(convert(point, to: nil)) != true
-        }
-
-        override var accessibilityFrame: CGRect {
-            get {
-                guard let window, let paging else { return super.accessibilityFrame }
-                let top = convert(CGPoint(x: 0, y: paging.navigatorBounds.minY), from: window).y
-                return UIAccessibility.convertToScreenCoordinates(bounds.divided(atDistance: max(0, top), from: .minYEdge).slice, in: self)
-            }
-            set { super.accessibilityFrame = newValue }
-        }
-
-        @objc func closeCalendar() { dismiss?() }
     }
 }

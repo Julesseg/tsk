@@ -58,7 +58,7 @@ Pass an explicit test selection; repeat `--only` for several classes/methods.
 
 ```sh
 bash scripts/remote-ios.sh test --device <UDID> \
-  --only TskUITests/TaskPresentationUITests/testVisibleCompletionRemovesEveryUpcomingAppearanceAndPersists
+  --only TskUITests/CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable
 ```
 
 The helper uses `scripts/run-ui-tests.sh`, including its simulator ownership

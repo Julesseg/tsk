@@ -19,17 +19,6 @@ struct TodayCalendarSection: View {
     }
 }
 
-struct CalendarFixtureControls: View {
-    let calendar: TodayCalendarController
-
-    @ViewBuilder var body: some View {
-        #if DEBUG && targetEnvironment(simulator)
-        if calendar.fixtureVerified { Text("Actual Calendar source readback unchanged").font(.caption).accessibilityIdentifier("calendar-fixture-verified") }
-        if let error = calendar.fixtureError { Text(error).foregroundStyle(.red).accessibilityIdentifier("calendar-fixture-error") }
-        #endif
-    }
-}
-
 struct TodayCalendarRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let value: TodayCalendarEvent
