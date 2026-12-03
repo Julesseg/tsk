@@ -15,7 +15,7 @@ Project-menu tests.
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
 | Planner | 7 | Installed Add URL callback, calendar visibility, native dragging, timed midnight, sweep selection and scheduling, failed and successful bulk edits |
-| Row editing | 9 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, and series metadata |
+| Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata, and occurrence edit scope and frequency |
 
 The iPhone journeys exercise installed URL delivery, native controls, and visible
 changes to the workspace. The following cases have cheaper owners.
@@ -28,7 +28,7 @@ changes to the workspace. The following cases have cheaper owners.
 | Completed planner order across launch | Native planning tests reload the replica and verify day order. iPhone covers checked state and manual ordering in the editor and drag journeys. |
 | Calendar read failure and retry | Controller tests keep the failure visible until an explicit retry and verify recovery. The iPhone test changes calendar visibility while a task stays usable. |
 | Opening a Calendar event | Apple Native tests check the URL generated for both event identifier formats. iPhone covers how events appear alongside tasks. |
-| Recurrence validation, series metadata propagation and offline persistence | Core and Native tests cover rule combinations and stored values. Every PR runs the template creation and series preview, cancel and save journeys on iPhone. A controller test rejects a missing sync client ID. The Sync Settings failure journey runs on demand. |
+| Recurrence validation, series propagation and offline persistence | Core and Native cover stored values, series position, cross-replica sync and continued Taskwarrior generation. On iPhone, every PR runs template creation, series metadata preview and save, and the expanded occurrence's scope and frequency controls. A controller test rejects a missing sync client ID. The Sync Settings failure journey runs on demand. |
 
 The suite retires the standalone annotation round trip, recorded occurrence edit,
 spinner placement, fixed spacing, light/dark matrices and two largest-text

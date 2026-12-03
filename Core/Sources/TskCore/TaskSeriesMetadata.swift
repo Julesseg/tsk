@@ -27,6 +27,64 @@ public enum TaskSeriesMetadataError: Error, LocalizedError, Sendable {
 }
 
 extension TaskManager {
+    func updateOccurrenceSeries(_ selected: TaskRecord, draft: TaskRowDraft, changes: TaskAttributePatch, notes: TaskAttributePatch) async throws -> TaskRecord {
+        let snapshot = try await replica.tasks()
+        guard snapshot.contains(selected), selected.canComplete else {
+            throw TaskManagementError.storage("This occurrence changed before the save. No tasks were changed.")
+        }
+        let (template, index) = try occurrencePosition(selected, in: snapshot)
+        let instant = now()
+        let series = try TaskSeriesRecords(records: snapshot, id: template.id, cutoff: instant)
+        let following = series.children.filter { $0.status == "pending" && ($0.occurrenceIndex ?? -1) > index }
+        let others = [template] + following
+        let newNote = try draft.hasNewNote ? selected.nextAnnotationReference(at: instant, alsoOn: others) : nil
+        var sharedChanges = changes
+        sharedChanges.removeValue(forKey: TaskDateField.scheduled.attribute)
+        sharedChanges.removeValue(forKey: TaskDateField.scheduled.precisionAttribute)
+        let deadline = TaskDateField.deadline
+        let editsDeadline = changes.keys.contains(deadline.attribute) || changes.keys.contains(deadline.precisionAttribute)
+        let updates = try ([selected] + others).compactMap { record -> TaskAtomicUpdate? in
+            let isSelected = record.id == selected.id
+            var patch = try TaskOrganization.normalizedChanges(isSelected ? changes : sharedChanges, original: record.attributes)
+            if editsDeadline {
+                guard let intent = draft.taskDraft.dateIntent(for: .deadline, calendar: calendar),
+                      let previous = selected.deadline, let due = record.dateIntent(for: .deadline, calendar: calendar) else { throw TaskReschedulingError.invalidDate }
+                var target = intent
+                if !isSelected {
+                    if intent.hasTime {
+                        target.date = due.date.addingTimeInterval(intent.date.timeIntervalSince(previous))
+                    } else {
+                        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: previous), to: calendar.startOfDay(for: intent.date)).day ?? 0
+                        guard let shifted = calendar.date(byAdding: .day, value: days, to: due.date) else { throw TaskReschedulingError.invalidDate }
+                        target.date = shifted
+                    }
+                    if draft.original.dateIntent(for: .deadline, calendar: calendar)?.hasTime == intent.hasTime {
+                        target.hasTime = due.hasTime
+                    }
+                }
+                let value = try TaskDateChange.exact(target).patch(for: record, field: deadline, calendar: calendar)
+                for key in [deadline.attribute, deadline.precisionAttribute] { patch[key] = value[key] }
+            }
+            for (key, value) in notes { patch.updateValue(value, forKey: key) }
+            if let newNote { patch[newNote] = draft.noteInput }
+            try validateScheduledChange(patch, original: record.attributes, at: instant)
+            var edited = record
+            for (key, value) in patch { edited.attributes[key] = value }
+            if record.status == "pending", TaskManualOrder.plannerGroup(edited, calendar: calendar) != TaskManualOrder.plannerGroup(record, calendar: calendar) {
+                edited.attributes[TaskManualOrder.plannerAttribute] = nil
+            }
+            patch = edited.attributes.changes(comparedTo: record.attributes)
+            guard !patch.isEmpty else { return nil }
+            patch["modified"] = String(Int(instant.timeIntervalSince1970))
+            return TaskAtomicUpdate(id: record.id, expected: record.attributes, changes: patch)
+        }
+        guard !updates.isEmpty else { return selected }
+        guard let atomic = replica as? any TaskAtomicSnapshotMutatingReplica else { throw TaskManagementError.storage("This adapter cannot save series changes atomically.") }
+        let saved = try await atomic.updateAtomically(updates, expecting: snapshot)
+        await localChangeWasCommitted(tasks: saved)
+        return saved.first { $0.id == selected.id } ?? selected
+    }
+
     public func previewSeriesMetadata(id: UUID, changes: TaskAttributePatch, addingAnnotation: String = "") async throws -> TaskSeriesMetadataPreview {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
