@@ -38,6 +38,19 @@ struct TaskRowEditor: View {
         .disabled(editing.isSaving || store.isSaving)
         .clipped()
         .buttonStyle(.borderless)
+        .alert("Save occurrence edits", isPresented: Binding(
+            get: { editing.scopeChoice != nil },
+            set: { showing in
+                if !showing { Task { @MainActor in editing.chooseScope(includingFollowingOccurrences: nil) } }
+            }
+        )) {
+            Button("Only this occurrence") { editing.chooseScope(includingFollowingOccurrences: false) }
+            Button("This and following occurrences") { editing.chooseScope(includingFollowingOccurrences: true) }
+            Button("Cancel", role: .cancel) { editing.chooseScope(includingFollowingOccurrences: nil) }
+        } message: {
+            Text("Series edits update later unfinished occurrences and the recurring template. Scheduled changes stay with this occurrence.")
+        }
+        .onDisappear { editing.chooseScope(includingFollowingOccurrences: nil) }
         .task(id: measuredContentHeight > 0) {
             guard measuredContentHeight > 0 else { return }
             await Task.yield()
@@ -52,6 +65,7 @@ private struct TaskRowEditorContent: View {
     @Bindable var editing: TaskRowEditing
     @FocusState.Binding var focusedNote: UTF8String?
     let onActivate: () -> Void
+    @State private var frequencyTemplate: TaskRecord?
 
     private var task: TaskRecord { editing.draft.original }
 
@@ -91,12 +105,34 @@ private struct TaskRowEditorContent: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .disabled(!editing.isCapture && !task.canEdit)
-            if task.recurrenceInspection != nil {
-                TaskRecurrenceSection(task: task, store: store)
-                    .padding(.vertical, 8)
+            if let recurrence = task.recurrenceInspection, recurrence.kind == .occurrence {
+                let template = store.allTasks.first { $0.id == recurrence.parentID && $0.status == "recurring" }
+                let frequency = template?.attributes["recur"] ?? recurrence.rule ?? "Repeat"
+                Button {
+                    onActivate()
+                    frequencyTemplate = template
+                } label: {
+                    Label(frequency, systemImage: "repeat")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 32)
+                }
+                .disabled(template == nil)
+                .accessibilityLabel("Repeat frequency")
+                .accessibilityValue(frequency)
+                .accessibilityIdentifier("row-repeat")
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .disabled(editing.isSaving || store.isSaving)
+        .sheet(item: $frequencyTemplate) { template in
+            TaskSeriesTransitionEditor(store: store, template: template, occurrenceID: task.id) { _, moved in
+                if let occurrence = moved.first(where: { $0.id == task.id }) {
+                    editing.draft.rebase(onto: occurrence)
+                }
+            }
+            .buttonStyle(.automatic)
+        }
     }
 
     private var firstLineReference: some View {

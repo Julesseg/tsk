@@ -142,6 +142,51 @@ struct SeriesMetadataTests {
         #expect(try await manager.task(id: parent.id).attributes["mask"] == "+---")
         #expect(try await manager.task(id: first.id).attributes == completed.attributes)
         #expect(generated.allSatisfy { old in after.contains { $0.id == old.id } })
+
+        let selected = try #require(after.first { $0.attributes["imask"] == "2" })
+        let beforeScope = try await manager.task(id: second.id)
+        let peer = try await TaskChampionSession.open(directory: root.appendingPathComponent("peer"))
+        var row = TaskRowDraft(task: selected)
+        row.taskDraft.description = "Only selected occurrence"
+        let movedNext = try await manager.update(id: next.id, changes: ["scheduled": "3913000000"])
+        let local = try await manager.updateRow(row)
+        _ = try await manager.synchronize(using: config)
+        _ = try await peer.synchronize(using: config)
+        #expect(try await peer.task(id: selected.id).description == "Only selected occurrence")
+        #expect(try await peer.task(id: next.id).description == next.description)
+        #expect(try await peer.task(id: parent.id).description == "Updated series")
+
+        row = TaskRowDraft(task: local)
+        row.taskDraft.description = "Selected and following"
+        row.taskDraft.plannedDate = Date(timeIntervalSince1970: 3914000000)
+        _ = try await manager.updateRow(row, includingFollowingOccurrences: true)
+        _ = try await manager.synchronize(using: config)
+        _ = try await peer.synchronize(using: config)
+        let received = try await peer.task(id: selected.id)
+        let later = try await peer.task(id: next.id)
+        let updatedTemplate = try await peer.task(id: parent.id)
+        #expect([received, later, updatedTemplate].allSatisfy { $0.description == "Selected and following" })
+        #expect(received.attributes["scheduled"] == "3914000000")
+        #expect(later.attributes["scheduled"] == movedNext.attributes["scheduled"])
+        #expect(updatedTemplate.attributes["scheduled"] == beforeParent.attributes["scheduled"])
+        #expect(try await peer.task(id: second.id) == beforeScope)
+        #expect(try await peer.task(id: first.id) == completed)
+        #expect(updatedTemplate.attributes["mask"] == "+---")
+
+        let frequency = try await manager.previewSeriesFrequency(from: first.id, recurrence: "daily", generatorTimeZone: "UTC")
+        #expect(frequency.affected.map(\.id) == [second.id, selected.id, next.id])
+        let successor = try await manager.applySeriesTransition(frequency)
+        _ = try await manager.synchronize(using: config)
+        _ = try task(["sync"])
+        _ = try task(["rc.recurrence.limit=4", "rc.report.list.filter=", "list"], generate: true)
+        _ = try task(["sync"])
+        _ = try await peer.synchronize(using: config)
+        let incoming = try await peer.tasks().filter { UUID(uuidString: $0.attributes["parent"] ?? "") == successor.id }
+        #expect(incoming.count == 4)
+        #expect(Set(incoming.filter { $0.attributes["imask"] != "3" }.map(\.id)) == Set([second.id, selected.id, next.id]))
+        #expect(incoming.first { $0.attributes["imask"] == "3" }?.deadline == frequency.nextGeneratorDue)
+        #expect(try await peer.task(id: parent.id, includingDeleted: true).attributes["mask"] == "+XXX")
+        #expect(try await peer.task(id: first.id) == completed)
     }
 
 }
