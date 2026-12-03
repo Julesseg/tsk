@@ -39,7 +39,7 @@ struct RecurringTemplateView: View {
                     case .metadata:
                         TaskSeriesMetadataEditor(store: store, template: template)
                     case .transition:
-                        TaskSeriesTransitionEditor(store: store, template: template) { successor, _ in successorID = successor.id }
+                        TaskSeriesTransitionEditor(store: store, template: template, onSave: { successorID = $0.id })
                     }
                 }
             } else {

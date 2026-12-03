@@ -4,11 +4,9 @@ import TskCore
 private enum SeriesOffsetMode: String, CaseIterable { case preserve = "Keep existing offsets", clear = "Clear", set = "Choose first date" }
 
 struct TaskSeriesTransitionEditor: View {
-    private static let commonRules = ["daily", "weekdays", "weekly", "monthly", "quarterly", "yearly", "biannual"]
     let store: TaskStore
     let template: TaskRecord
-    let occurrenceID: UUID?
-    let onSave: (TaskRecord, [TaskRecord]) -> Void
+    let onSave: (TaskRecord) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var effective: Date
     @State private var firstDue: Date
@@ -23,8 +21,8 @@ struct TaskSeriesTransitionEditor: View {
     @State private var isPreviewing = false
     @FocusState private var typing: String?
 
-    init(store: TaskStore, template: TaskRecord, occurrenceID: UUID? = nil, onSave: @escaping (TaskRecord, [TaskRecord]) -> Void) {
-        self.store = store; self.template = template; self.occurrenceID = occurrenceID; self.onSave = onSave
+    init(store: TaskStore, template: TaskRecord, onSave: @escaping (TaskRecord) -> Void) {
+        self.store = store; self.template = template; self.onSave = onSave
         let defaults = TaskSeriesTransitionDefaults(template: template, tasks: store.allTasks, now: store.currentDate)
         _effective = State(initialValue: defaults.effectiveDate)
         _firstDue = State(initialValue: defaults.firstDue)
@@ -37,42 +35,30 @@ struct TaskSeriesTransitionEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if occurrenceID == nil {
-                    Section("Separate successor template") {
-                        Text("This retires the old template now and creates a separate recurring template. Completed history and excluded overdue work keep the old template. Existing affected future tasks keep their IDs and move to the new template.")
-                        Text("No new occurrences are generated here. The designated Taskwarrior client creates later occurrences after synchronization and a report.").font(.footnote).foregroundStyle(.secondary)
-                    }
+                Section("Separate successor template") {
+                    Text("This retires the old template now and creates a separate recurring template. Completed history and excluded overdue work keep the old template. Existing affected future tasks keep their IDs and move to the new template.")
+                    Text("No new occurrences are generated here. The designated Taskwarrior client creates later occurrences after synchronization and a report.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Group {
-                    if occurrenceID == nil { Section("Effective date and first due") {
+                    Section("Effective date and first due") {
                         DatePicker("Apply from", selection: $effective, displayedComponents: [.date, .hourAndMinute]).accessibilityIdentifier("transition-effective")
                         Text("Only unfinished tasks due on or after this time and still in the future are moved. Preview shows the exact cutoff. The old generator must already cover earlier positions.").font(.footnote)
                         DatePicker("New first due", selection: $firstDue, displayedComponents: [.date, .hourAndMinute])
                             .environment(\.timeZone, generatorZone).accessibilityIdentifier("transition-first-due")
-                    } }
-                    Section("Frequency") {
-                        if occurrenceID != nil {
-                            Text("The new frequency starts with the next upcoming occurrence. Earlier occurrences and completed history keep their dates.").font(.footnote)
-                            Picker("Choose a frequency", selection: $rule) {
-                                ForEach(Self.commonRules, id: \.self) { Text($0.capitalized).tag($0) }
-                                if !Self.commonRules.contains(rule) { Text(rule).tag(rule) }
-                            }
-                            .pickerStyle(.inline)
-                        } else {
-                            Menu("Choose a frequency") {
-                                ForEach(Self.commonRules, id: \.self) { value in Button(value.capitalized) { rule = value } }
-                            }
-                        }
-                        TextField("Taskwarrior recurrence", text: $rule).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: "rule").accessibilityIdentifier("transition-rule")
                     }
-                    Section("Generator time zone") {
+                    Section("Generator time zone and cadence") {
                         TextField("Generator time zone", text: $timeZone).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: "zone").accessibilityIdentifier("transition-zone")
                         Menu("Common time zones") {
                             ForEach(Array(Set([TimeZone.current.identifier, "UTC", "Europe/Paris", "America/New_York", "Asia/Tokyo"])).sorted(), id: \.self) { zone in Button(zone) { timeZone = zone } }
                         }
                         Text("Use the same time zone as the designated Taskwarrior generator, for both old and new series. Calendar stepping depends on it; changing the generator's zone later changes later dates.").font(.footnote)
+                        Menu("Choose a frequency") {
+                            ForEach(["daily", "weekdays", "weekly", "monthly", "quarterly", "yearly", "biannual"], id: \.self) { value in Button(value.capitalized) { rule = value } }
+                        }
+                        TextField("Taskwarrior recurrence", text: $rule).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: "rule").accessibilityIdentifier("transition-rule")
+                        Text("Named calendar periods and fixed durations differ. For example, biannual and 2years differ at leap day; P2M resets the clock to midnight after its first date.").font(.footnote)
                     }
-                    if occurrenceID == nil { Section("Scheduled") {
+                    Section("Scheduled") {
                         Picker("Scheduled", selection: $plannedMode) { ForEach(SeriesOffsetMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.accessibilityIdentifier("transition-planned-mode")
                         if plannedMode == .set { DatePicker("First planned date", selection: $planned, displayedComponents: [.date, .hourAndMinute]).environment(\.timeZone, generatorZone).accessibilityIdentifier("transition-planned-date") }
                         Text("Keep preserves each task's existing offset from its due date. Choosing a first date applies that new offset to all moved occurrences and the new template.").font(.footnote)
@@ -81,13 +67,13 @@ struct TaskSeriesTransitionEditor: View {
                         Toggle("Set Until", isOn: $hasUntil).accessibilityIdentifier("transition-has-until")
                         if hasUntil { DatePicker("Until date", selection: $until, displayedComponents: [.date, .hourAndMinute]).environment(\.timeZone, generatorZone).accessibilityIdentifier("transition-until") }
                         Text("Until must cover every retained future occurrence. Taskwarrior 3.5 can still generate its first occurrence beyond Until and retire a template with unfinished occurrences. Retained tasks stay available.").font(.footnote)
-                    } }
+                    }
                 }
                 .disabled(preview != nil || isPreviewing || store.isSaving)
                 if let preview { review(preview) }
             }
             .accessibilityIdentifier("series-transition-form")
-            .navigationTitle(occurrenceID == nil ? "Change cadence or schedule" : "Change frequency")
+            .navigationTitle("Change cadence or schedule")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top) {
                 if let error { Text(error).foregroundStyle(.red).padding().frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial).accessibilityIdentifier("transition-error") }
@@ -98,7 +84,7 @@ struct TaskSeriesTransitionEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(store.isSaving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    if let preview { Button(occurrenceID == nil ? "Retire and create" : "Apply frequency") { save(preview) }.disabled(store.isSaving).accessibilityIdentifier("save-series-transition") }
+                    if let preview { Button("Retire and create") { save(preview) }.disabled(store.isSaving).accessibilityIdentifier("save-series-transition") }
                     else { Button("Preview", action: buildPreview).disabled(store.isSaving || isPreviewing).accessibilityIdentifier("preview-series-transition") }
                 }
             }
@@ -110,19 +96,17 @@ struct TaskSeriesTransitionEditor: View {
     private var generatorZone: TimeZone { TimeZone(identifier: timeZone) ?? .current }
 
     @ViewBuilder private func review(_ preview: TaskSeriesTransitionPreview) -> some View {
-        Section(occurrenceID == nil ? "Review explicit transition" : "Preview upcoming dates") {
+        Section("Review explicit transition") {
             Text("\(preview.affected.count) existing future \(preview.affected.count == 1 ? "task moves" : "tasks move")").accessibilityIdentifier("transition-preview-count")
-            if occurrenceID == nil {
-                Text("Effective cutoff: \(date(preview.effectiveDate, zone: generatorZone))")
-                Text("Retire old template now").font(.headline)
-                Text(preview.original.description)
-                Text("Completed history and excluded unfinished tasks stay linked here.").font(.footnote)
-                Text("Create separate template").font(.headline)
-                Text(preview.successor.description)
-                    .accessibilityIdentifier("transition-successor-" + preview.successor.id.uuidString)
-            }
+            Text("Effective cutoff: \(date(preview.effectiveDate, zone: generatorZone))")
+            Text("Retire old template now").font(.headline)
+            Text(preview.original.description)
+            Text("Completed history and excluded unfinished tasks stay linked here.").font(.footnote)
+            Text("Create separate template").font(.headline)
+            Text(preview.successor.description)
+                .accessibilityIdentifier("transition-successor-" + preview.successor.id.uuidString)
             Text("\(preview.successor.attributes["recur"] ?? "") · \(preview.generatorTimeZone)")
-            Text("First due: \(date(preview.successor.deadline!, zone: generatorZone))").accessibilityIdentifier("transition-preview-first-due")
+            Text("First due: \(date(preview.successor.deadline!, zone: generatorZone))")
             ForEach(Array(zip(preview.affected, preview.moved)), id: \.0.id) { old, moved in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(old.description)
@@ -130,9 +114,6 @@ struct TaskSeriesTransitionEditor: View {
                     Text("Scheduled: \(optionalDate(old.plannedDate)) → \(optionalDate(moved.plannedDate))").font(.caption)
                 }
                 .accessibilityIdentifier("transition-preview-\(old.id.uuidString)")
-            }
-            if occurrenceID != nil {
-                Text("Next due generated by Taskwarrior: \(date(preview.nextGeneratorDue, zone: generatorZone))")
             }
             Button("Back to editing") { self.preview = nil; error = nil }.accessibilityIdentifier("edit-transition-preview")
             if error != nil { Button("Preview again", action: buildPreview).accessibilityIdentifier("refresh-transition-preview") }
@@ -158,20 +139,14 @@ struct TaskSeriesTransitionEditor: View {
         Task {
             defer { isPreviewing = false }
             do {
-                if let occurrenceID {
-                    preview = try await store.manager.previewSeriesFrequency(from: occurrenceID, recurrence: rule, generatorTimeZone: timeZone)
-                } else {
-                    let draft = try TaskSeriesTransitionDraft(effectiveDate: effective, firstDue: firstDue, recurrence: rule, generatorTimeZone: timeZone, planned: offset(plannedMode, value: planned), until: hasUntil ? until : nil)
-                    preview = try await store.manager.previewSeriesTransition(id: template.id, draft: draft)
-                }
-                error = nil
-            }
+                let draft = try TaskSeriesTransitionDraft(effectiveDate: effective, firstDue: firstDue, recurrence: rule, generatorTimeZone: timeZone, planned: offset(plannedMode, value: planned), until: hasUntil ? until : nil)
+                preview = try await store.manager.previewSeriesTransition(id: template.id, draft: draft); error = nil }
             catch { self.error = error.localizedDescription }
         }
     }
     private func save(_ preview: TaskSeriesTransitionPreview) {
         Task {
-            if let saved = await store.perform({ try await $0.applySeriesTransition(preview) }) { onSave(saved, preview.moved); dismiss() }
+            if let saved = await store.perform({ try await $0.applySeriesTransition(preview) }) { onSave(saved); dismiss() }
             else { error = store.error }
         }
     }
