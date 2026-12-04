@@ -31,10 +31,17 @@ struct TaskRowFrequencyPicker: View {
             HStack {
                 Label("Repeat", systemImage: "repeat").font(.headline)
                 Spacer()
-                Button("Apply") {
+                Button {
                     if let transition = current?.transition { apply(transition) }
+                } label: {
+                    Image(systemName: "checkmark")
+                        .frame(width: 32, height: 32)
+                        .background(.primary.opacity(0.08), in: Circle())
+                        .padding(6)
+                        .contentShape(Rectangle())
                 }
                 .disabled(current?.transition == nil)
+                .accessibilityLabel("Apply frequency")
                 .accessibilityIdentifier("save-series-transition")
             }
             ForEach(Self.presets, id: \.self) { preset in
