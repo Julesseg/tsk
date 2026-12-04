@@ -111,10 +111,13 @@ private struct TaskRowEditorContent: View {
                     onActivate()
                     editing.parameter = .repeatFrequency
                 } label: {
-                    Label(frequency, systemImage: "repeat")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 32)
+                    HStack(spacing: 4) {
+                        Image(systemName: "repeat")
+                        Text(frequency)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 32)
                 }
                 .buttonStyle(.plain)
                 .modifier(TaskRowPickerPresentation(editing: editing, parameter: .repeatFrequency, value: frequency) {

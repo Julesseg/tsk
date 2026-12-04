@@ -87,16 +87,25 @@ final class SeriesMetadataUITests: XCTestCase {
         tapTaskControl(repeatControl, app: app)
         let picker = app.descendants(matching: .any)["row-parameter-picker"].firstMatch
         let custom = app.textFields["row-repeat-custom-input"]
-        let confirm = app.buttons["preview-series-transition"]
+        let confirm = app.buttons["save-series-transition"]
+        let dates = app.staticTexts["row-repeat-upcoming"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["transition-zone"].exists)
         XCTAssertFalse(custom.exists)
         for rule in ["daily", "weekdays", "weekly", "monthly", "yearly", "custom"] {
             XCTAssertTrue(app.buttons["row-repeat-choice-" + rule].exists)
         }
+        XCTAssertFalse(app.buttons["preview-series-transition"].exists)
+        XCTAssertTrue(dates.waitForExistence(timeout: 5))
+        let weeklyDates = dates.label
+        XCTAssertEqual(weeklyDates.components(separatedBy: " · ").count, 4)
+        XCTAssertFalse(confirm.isEnabled)
         capture("Frequency editor", app: app)
         tapTaskControl(app.buttons["row-repeat-choice-daily"], app: app)
-        XCTAssertTrue(confirm.isEnabled)
+        let updatedDates = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            dates.exists && dates.label != weeklyDates && confirm.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [updatedDates], timeout: 5), .completed)
         tapTaskControl(app.buttons["row-repeat-choice-custom"], app: app)
         XCTAssertTrue(custom.waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.isEnabled)
@@ -105,12 +114,12 @@ final class SeriesMetadataUITests: XCTestCase {
         custom.typeText("2weeks!")
         XCTAssertTrue(app.staticTexts["row-repeat-invalid"].waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.isEnabled)
+        XCTAssertFalse(dates.exists)
         capture("Invalid frequency", app: app)
         custom.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual(custom.value as? String, "2weeks")
-        tapTaskControl(confirm, app: app)
-        let date = app.staticTexts["transition-preview-first-due"]
-        XCTAssertTrue(date.waitForExistence(timeout: 5))
+        XCTAssertTrue(dates.waitForExistence(timeout: 5))
+        XCTAssertEqual(dates.label.components(separatedBy: " · ").count, 4)
         capture("Frequency date preview", app: app)
         tapTaskControl(app.buttons["save-series-transition"], app: app)
         XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
