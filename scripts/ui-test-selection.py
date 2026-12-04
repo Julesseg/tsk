@@ -24,6 +24,8 @@ PARTITIONS = {
     'row-editing': (
         'RecurringTemplateUITests/testCreatingRecurringTemplateOpensItsDetail',
         'SeriesMetadataUITests/testSeriesPreviewCanBeCancelledOrConfirmed',
+        'SeriesMetadataUITests/testOccurrenceRepeatControlPreviewsUpcomingDatesBeforeApplying',
+        'SeriesMetadataUITests/testOccurrenceRowPromptsForOrdinaryEditsButNotScheduledAlone',
         'TaskRowEditingUITests/testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday',
         'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
         'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',

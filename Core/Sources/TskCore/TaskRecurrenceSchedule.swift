@@ -7,6 +7,8 @@ public enum TaskSeriesTransitionError: Error, Equatable, LocalizedError, Sendabl
     case invalidOffset
     case incompleteGeneratorHorizon
     case untilBeforeRetainedOccurrence
+    case noUpcomingOccurrence
+    case unchangedFrequency
 
     public var errorDescription: String? {
         switch self {
@@ -16,6 +18,8 @@ public enum TaskSeriesTransitionError: Error, Equatable, LocalizedError, Sendabl
         case .invalidOffset: "A saved planned or wait offset is invalid or falls outside the supported date range. No tasks were changed."
         case .incompleteGeneratorHorizon: "The old series is not generated through the effective date. Run and synchronize the designated generator first, then preview again."
         case .untilBeforeRetainedOccurrence: "The Until date precedes a retained future occurrence. Extend or clear Until before transitioning."
+        case .noUpcomingOccurrence: "This series has no upcoming occurrence to change."
+        case .unchangedFrequency: "Choose a different frequency to preview the change."
         }
     }
 }
@@ -39,6 +43,15 @@ struct TaskRecurrenceSchedule {
         guard count > 0 else { return [] }
         var dates = [first]
         while dates.count < count { dates.append(try next(dates.last!)) }
+        return dates
+    }
+
+    func upcomingDates(startingWith known: [Date], until: Date?) -> [Date] {
+        var dates = Array(known.prefix(4))
+        while dates.count < 4, let last = dates.last, until.map({ last <= $0 }) != false,
+              let next = try? next(last) {
+            dates.append(next)
+        }
         return dates
     }
 

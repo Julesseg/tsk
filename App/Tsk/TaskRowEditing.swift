@@ -14,6 +14,7 @@ final class TaskRowEditing {
     var parameter: TaskRowParameter?
     var savedTask: TaskRecord?
     var error: String?
+    private(set) var scopeChoice: CheckedContinuation<Bool?, Never>?
     var isExpanded = false
     var isTextInputActive = false
     var isSaving = false
@@ -80,6 +81,12 @@ final class TaskRowEditing {
         if !isAnimating { visibilityBounds = bounds }
     }
 
+    func chooseScope(includingFollowingOccurrences: Bool?) {
+        let choice = scopeChoice
+        scopeChoice = nil
+        choice?.resume(returning: includingFollowingOccurrences)
+    }
+
     func saveAndCollapse(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool = false) async -> Bool {
         await save(in: store, reduceMotion: reduceMotion, includingParameter: includingParameter, continueCapture: false)
     }
@@ -112,8 +119,17 @@ final class TaskRowEditing {
                 let creation = try draft.creationDraft(at: store.currentDate)
                 saved = await store.perform { try await $0.create(creation) }
             } else {
-                _ = try draft.changes()
-                saved = await store.updateRow(draft)
+                let following: Bool
+                if draft.original.isOccurrence, try draft.hasSeriesChanges,
+                   let parent = draft.original.recurrenceInspection?.parentID,
+                   store.allTasks.contains(where: { $0.id == parent && $0.status == "recurring" }) {
+                    guard let choice = await withCheckedContinuation({ scopeChoice = $0 }) else { return false }
+                    guard store.rowEditing === self else { return false }
+                    following = choice
+                } else {
+                    following = false
+                }
+                saved = await store.updateRow(draft, includingFollowingOccurrences: following)
             }
             guard let saved else {
                 error = store.error
@@ -145,7 +161,7 @@ final class TaskRowEditing {
 }
 
 enum TaskRowParameter: String, Identifiable, CaseIterable {
-    case project, tags, priority, scheduled, deadline
+    case project, tags, priority, scheduled, deadline, repeatFrequency = "repeat"
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -154,6 +170,7 @@ enum TaskRowParameter: String, Identifiable, CaseIterable {
         case .scheduled: "Scheduled"
         case .deadline: "Deadline"
         case .priority: "Priority"
+        case .repeatFrequency: "Repeat frequency"
         }
     }
     var attribute: String {
@@ -166,6 +183,7 @@ enum TaskRowParameter: String, Identifiable, CaseIterable {
         case .scheduled: "calendar"
         case .deadline: "flag"
         case .priority: "exclamationmark"
+        case .repeatFrequency: "repeat"
         }
     }
     func date(in draft: TaskDraft) -> Date? {

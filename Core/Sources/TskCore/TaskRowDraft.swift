@@ -90,23 +90,55 @@ public struct TaskRowDraft: Equatable, Sendable {
         for key in tagKeys { edited[key.rawValue] = organization.taskDraft.attributes[key.rawValue] }
         return edited.changes(comparedTo: original.attributes)
     }
+
+    public var hasSeriesChanges: Bool {
+        get throws {
+            try changes().keys.contains { !Self.isScheduledAttribute($0) }
+                || !annotationEdits.isEmpty || hasNewNote
+        }
+    }
+
+    public mutating func rebase(onto task: TaskRecord) {
+        let edits = taskDraft.attributes.changes(comparedTo: original.attributes)
+        var updated = TaskRowDraft(task: task)
+        if !taskDraft.description.matchesBytes(original.description) { updated.taskDraft.description = taskDraft.description }
+        for (key, value) in edits { updated.taskDraft.attributes[key] = value }
+        updated.noteInput = noteInput
+        updated.tagInput = tagInput
+        self = updated
+    }
+
+    static func isScheduledAttribute(_ key: String) -> Bool {
+        key == "scheduled" || key == TaskScheduledDate.attribute
+    }
+
+    var hasNewNote: Bool { !noteInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var annotationEdits: TaskAttributePatch {
+        original.annotations.reduce(into: [:]) { patch, annotation in
+            let reference = annotation.reference.rawValue
+            let text = taskDraft.attributes[reference] ?? ""
+            if !text.matchesBytes(annotation.text) {
+                patch.updateValue(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text, forKey: reference)
+            }
+        }
+    }
 }
 
 public extension TaskManager {
-    func updateRow(_ draft: TaskRowDraft) async throws -> TaskRecord {
+    func updateRow(_ draft: TaskRowDraft, includingFollowingOccurrences: Bool = false) async throws -> TaskRecord {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
         let changes = try draft.changes()
         let current = try await task(id: draft.original.id)
-        var notes: TaskAttributePatch = [:]
-        for annotation in draft.original.annotations {
-            let reference = annotation.reference.rawValue
-            let text = draft.taskDraft.attributes[reference] ?? ""
-            guard !text.matchesBytes(annotation.text) else { continue }
+        var notes = draft.annotationEdits
+        for reference in notes.keys {
             guard current.attributes[reference] != nil else { throw TaskManagementError.annotationNotFound(reference) }
-            notes.updateValue(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text, forKey: reference)
         }
-        if !draft.noteInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if includingFollowingOccurrences, try draft.hasSeriesChanges {
+            return try await updateOccurrenceSeries(current, draft: draft, changes: changes, notes: notes)
+        }
+        if draft.hasNewNote {
             notes[try current.nextAnnotationReference(at: now())] = draft.noteInput
         }
         return try await updateTask(id: current.id, changes: changes, annotationChanges: notes)

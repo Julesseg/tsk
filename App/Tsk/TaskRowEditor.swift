@@ -38,6 +38,19 @@ struct TaskRowEditor: View {
         .disabled(editing.isSaving || store.isSaving)
         .clipped()
         .buttonStyle(.borderless)
+        .alert("Save occurrence edits", isPresented: Binding(
+            get: { editing.scopeChoice != nil },
+            set: { showing in
+                if !showing { Task { @MainActor in editing.chooseScope(includingFollowingOccurrences: nil) } }
+            }
+        )) {
+            Button("Only this occurrence") { editing.chooseScope(includingFollowingOccurrences: false) }
+            Button("This and following occurrences") { editing.chooseScope(includingFollowingOccurrences: true) }
+            Button("Cancel", role: .cancel) { editing.chooseScope(includingFollowingOccurrences: nil) }
+        } message: {
+            Text("Series edits update later unfinished occurrences and the recurring template. Scheduled changes stay with this occurrence.")
+        }
+        .onDisappear { editing.chooseScope(includingFollowingOccurrences: nil) }
         .task(id: measuredContentHeight > 0) {
             guard measuredContentHeight > 0 else { return }
             await Task.yield()
@@ -91,9 +104,27 @@ private struct TaskRowEditorContent: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .disabled(!editing.isCapture && !task.canEdit)
-            if task.recurrenceInspection != nil {
-                TaskRecurrenceSection(task: task, store: store)
-                    .padding(.vertical, 8)
+            if let recurrence = task.recurrenceInspection, recurrence.kind == .occurrence {
+                let template = store.allTasks.first { $0.id == recurrence.parentID && $0.status == "recurring" }
+                let frequency = template?.attributes["recur"] ?? recurrence.rule ?? "Repeat"
+                Button {
+                    onActivate()
+                    editing.parameter = .repeatFrequency
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "repeat")
+                        Text(frequency)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 32)
+                }
+                .buttonStyle(.plain)
+                .modifier(TaskRowPickerPresentation(editing: editing, parameter: .repeatFrequency, value: frequency) {
+                    TaskRowFrequencyPicker(store: store, editing: editing, frequency: frequency)
+                })
+                .disabled(template == nil || !editing.isExpanded)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .disabled(editing.isSaving || store.isSaving)
@@ -154,7 +185,9 @@ private struct TaskRowEditorContent: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
-        .modifier(TaskRowPickerPresentation(editing: editing, parameter: .project))
+        .modifier(TaskRowPickerPresentation(editing: editing, parameter: .project) {
+            TaskRowParameterPicker(editing: editing, parameter: .project, tags: [], now: editing.referenceDate) { editing.parameter = nil }
+        })
     }
 }
 
@@ -223,15 +256,18 @@ struct TaskRowPickerButton<Label: View>: View {
             label().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter, tags: tags))
+        .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter) {
+            TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
+        })
         .disabled(editing.isSaving || !editing.isExpanded || !editing.isCapture && !editing.draft.original.canEdit)
     }
 }
 
-private struct TaskRowPickerPresentation: ViewModifier {
+private struct TaskRowPickerPresentation<Picker: View>: ViewModifier {
     let editing: TaskRowEditing
     let parameter: TaskRowParameter
-    var tags: [String] = []
+    var value: String? = nil
+    @ViewBuilder let picker: () -> Picker
     @Namespace private var presentationNamespace
 
     func body(content: Content) -> some View {
@@ -241,26 +277,42 @@ private struct TaskRowPickerPresentation: ViewModifier {
                 get: { editing.parameter == parameter },
                 set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
             ), attachmentAnchor: .rect(.bounds)) {
-                TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
-                    .frame(idealWidth: 340, maxWidth: 340)
+                TaskRowPickerPanel(content: picker)
                     .navigationTransition(.zoom(sourceID: parameter.id, in: presentationNamespace))
                     .presentationCompactAdaptation(.popover)
             }
             .accessibilityLabel(parameter.title)
-            .accessibilityValue(parameter.value(in: editing.draft.taskDraft) ?? "Not set")
+            .accessibilityValue(value ?? parameter.value(in: editing.draft.taskDraft) ?? "Not set")
             .accessibilityIdentifier("row-" + parameter.rawValue)
     }
 }
 
-struct TaskRowParameterPicker: View {
+private struct TaskRowPickerPanel<Content: View>: View {
     @Environment(TaskURLController.self) private var automation
+    @State private var contentHeight: CGFloat = 400
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            content().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(idealWidth: 340, maxWidth: 340, idealHeight: contentHeight, maxHeight: contentHeight)
+        .buttonStyle(.borderless)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-parameter-picker")
+        .accessibilityAddTraits(.isModal)
+        .modifier(TaskActionMessage(controller: automation))
+    }
+}
+
+private struct TaskRowParameterPicker: View {
     @Bindable var editing: TaskRowEditing
     let parameter: TaskRowParameter
     let tags: [String]
     let dismiss: () -> Void
     private let today: Date
     @State private var original: TaskDraft
-    @State private var contentHeight: CGFloat = 400
     @State private var tagError: String?
 
     init(editing: TaskRowEditing, parameter: TaskRowParameter, tags: [String], now: Date, dismiss: @escaping () -> Void) {
@@ -273,19 +325,6 @@ struct TaskRowParameterPicker: View {
     }
 
     var body: some View {
-        ScrollView {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(idealHeight: contentHeight, maxHeight: contentHeight)
-        .buttonStyle(.borderless)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("row-parameter-picker")
-        .accessibilityAddTraits(.isModal)
-        .modifier(TaskActionMessage(controller: automation))
-    }
-
-    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             ViewThatFits(in: .horizontal) {
                 HStack {
@@ -305,7 +344,7 @@ struct TaskRowParameterPicker: View {
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("row-project-input")
-            case .priority:
+            case .priority, .repeatFrequency:
                 EmptyView()
             case .tags:
                 TaskRowTagsEditor(draft: $editing.draft, availableTags: tags, error: $tagError)
