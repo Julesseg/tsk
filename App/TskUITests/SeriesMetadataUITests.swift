@@ -90,6 +90,7 @@ final class SeriesMetadataUITests: XCTestCase {
         let confirm = app.buttons["save-series-transition"]
         let dates = app.staticTexts["row-repeat-upcoming"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertEqual(confirm.label, "Apply frequency")
         XCTAssertFalse(app.descendants(matching: .any)["transition-zone"].exists)
         XCTAssertFalse(custom.exists)
         for rule in ["daily", "weekdays", "weekly", "monthly", "yearly", "custom"] {
@@ -121,7 +122,7 @@ final class SeriesMetadataUITests: XCTestCase {
         XCTAssertTrue(dates.waitForExistence(timeout: 5))
         XCTAssertEqual(dates.label.components(separatedBy: " · ").count, 4)
         capture("Frequency date preview", app: app)
-        tapTaskControl(app.buttons["save-series-transition"], app: app)
+        tapTaskControl(confirm, app: app)
         XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
         closeTaskRow(app)
         XCTAssertTrue(app.scrollViews["task-row-editor"].waitForNonExistence(timeout: 10))
