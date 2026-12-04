@@ -46,6 +46,15 @@ struct TaskRecurrenceSchedule {
         return dates
     }
 
+    func upcomingDates(startingWith known: [Date], until: Date?) -> [Date] {
+        var dates = Array(known.prefix(4))
+        while dates.count < 4, let last = dates.last, until.map({ last <= $0 }) != false,
+              let next = try? next(last) {
+            dates.append(next)
+        }
+        return dates
+    }
+
     func next(_ current: Date) throws -> Date {
         let raw = rule.rawValue
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: current)

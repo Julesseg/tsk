@@ -36,12 +36,27 @@ public struct TaskSeriesTransitionPreview: Sendable {
     public let effectiveDate: Date
     public let generatorTimeZone: String
     public let nextGeneratorDue: Date
+    public let upcomingDates: [Date]
     let validThrough: Date
     let snapshot: [TaskRecord]
     let updates: [TaskAtomicUpdate]
 }
 
 extension TaskManager {
+    public func currentSeriesUpcomingDates(from occurrenceID: UUID, generatorTimeZone: String) async throws -> [Date] {
+        let instant = now()
+        let snapshot = try await replica.tasks()
+        guard let occurrence = snapshot.first(where: { $0.id == occurrenceID }) else { throw TaskManagementError.taskNotFound(occurrenceID) }
+        let (template, _) = try occurrencePosition(occurrence, in: snapshot)
+        let series = try TaskSeriesRecords(records: snapshot, id: template.id, cutoff: instant)
+        let (dates, until) = try seriesHorizon(series, cutoff: instant, timeZone: generatorTimeZone)
+        let schedule = try TaskRecurrenceSchedule(rule: template.attributes["recur"] ?? "", timeZone: generatorTimeZone)
+        let next = dates.last!
+        let canGenerate = next >= instant && until.map { end in dates.dropLast().last.map { $0 <= end } ?? true } != false
+        let projected = canGenerate ? schedule.upcomingDates(startingWith: [next], until: until) : []
+        return Array((series.affected.compactMap(\.deadline) + projected).sorted().prefix(4))
+    }
+
     public func previewSeriesFrequency(from occurrenceID: UUID, recurrence: String, generatorTimeZone: String) async throws -> TaskSeriesTransitionPreview {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
@@ -131,7 +146,8 @@ extension TaskManager {
         var retirement: TaskAttributePatch = ["status": "deleted", "end": timestamp, "modified": timestamp]
         if series.template.attributes["mask"] != nil { retirement["mask"] = String(decoding: oldMask, as: UTF8.self) }
         updates.insert(TaskAtomicUpdate(id: series.template.id, expected: series.template.attributes, changes: retirement), at: 0)
-        return TaskSeriesTransitionPreview(original: series.template, successor: TaskRecord(id: successorID, attributes: attributes), affected: affected, moved: moved, effectiveDate: cutoff, generatorTimeZone: draft.generatorTimeZone, nextGeneratorDue: dates[affected.count], validThrough: min(first, validThrough), snapshot: snapshot, updates: updates)
+        let upcoming = schedule.upcomingDates(startingWith: Array(dates.prefix(min(4, affected.count + 1))), until: draft.until)
+        return TaskSeriesTransitionPreview(original: series.template, successor: TaskRecord(id: successorID, attributes: attributes), affected: affected, moved: moved, effectiveDate: cutoff, generatorTimeZone: draft.generatorTimeZone, nextGeneratorDue: dates[affected.count], upcomingDates: upcoming, validThrough: min(first, validThrough), snapshot: snapshot, updates: updates)
     }
 
     public func applySeriesTransition(_ preview: TaskSeriesTransitionPreview) async throws -> TaskRecord {

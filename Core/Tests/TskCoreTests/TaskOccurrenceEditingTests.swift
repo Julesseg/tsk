@@ -13,6 +13,8 @@ import Testing
     let later = TaskRecord(id: UUID(), attributes: ["status": "pending", "parent": template.id.uuidString, "imask": "3", "due": "100000", "tsk_deadline_precision": "v1:100000:untimed", "description": "Later"])
     let replica = OccurrenceReplica(records: [template, first, history, next, later])
     let manager = TaskManager(replica: replica, now: { Date(timeIntervalSince1970: 120000) })
+    let current = try await manager.currentSeriesUpcomingDates(from: history.id, generatorTimeZone: "UTC")
+    #expect(current.map(\.timeIntervalSince1970) == [173800, 346600, 433000, 519400])
     for selected in [first, history, later] {
         let preview = try await manager.previewSeriesFrequency(from: selected.id, recurrence: "weekly", generatorTimeZone: "UTC")
         #expect(preview.affected.map(\.id) == [next.id, later.id])
@@ -24,6 +26,7 @@ import Testing
         #expect(preview.moved[0].attributes["scheduled"] == "173200")
         #expect(preview.moved[1].attributes["tsk_deadline_precision"] == "v1:778600:untimed")
         #expect(preview.nextGeneratorDue.timeIntervalSince1970 == 1383400)
+        #expect(preview.upcomingDates.map(\.timeIntervalSince1970) == [173800, 778600, 1383400, 1988200])
     }
     #expect(await replica.batches == 0)
     let preview = try await manager.previewSeriesFrequency(from: history.id, recurrence: "weekly", generatorTimeZone: "UTC")
