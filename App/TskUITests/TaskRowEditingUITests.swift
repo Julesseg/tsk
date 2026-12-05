@@ -48,13 +48,36 @@ import XCTest
 
     func testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday() throws {
         let app = try launch(onToday: true)
+        let plannerSheet = app.scrollViews["planner-sheet-content"]
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
+        let compactFrame = plannerSheet.frame
         let title = expandTask(app)
+        XCTAssertTrue(title.exists)
+        XCTAssertTrue(plannerSheet.exists, "Expanding a task must keep the native planner sheet on screen")
+        XCTAssertEqual(plannerSheet.frame, compactFrame)
+        closeTaskRow(app)
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(plannerSheet.exists, "Collapsing a task must leave the native planner sheet on screen")
+        XCTAssertEqual(plannerSheet.frame, compactFrame)
+
+        _ = expandTask(app)
+        openTaskRowParameter("deadline", app: app)
+        XCTAssertTrue(app.buttons["close-row-parameter"].waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
+        try tapOutsideParameter(app)
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
+        XCTAssertEqual(plannerSheet.frame, compactFrame)
+
         openTaskRowParameter("scheduled", app: app)
-        app.buttons["remove-scheduled"].tap()
+        let removeScheduled = app.buttons["remove-scheduled"]
+        XCTAssertTrue(removeScheduled.waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
+        removeScheduled.tap()
         XCTAssertTrue(title.isHittable)
         closeTaskRow(app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["task-" + taskID].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
         assertTodayTaskList(app)
     }
 

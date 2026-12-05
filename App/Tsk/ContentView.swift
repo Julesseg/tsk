@@ -4,6 +4,8 @@ import TskNative
 import EventKit
 
 struct ContentView: View {
+    private enum DaySheetPhase { case hidden, presented, offscreen }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(TaskURLController.self) private var automation
@@ -13,6 +15,7 @@ struct ContentView: View {
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
     @State private var daySheetSuspended = false
+    @State private var daySheetPhase = DaySheetPhase.hidden
     @State private var keyboardVisible = false
     @State private var isShowingSettings = false
     @State private var linkedStore: TaskStore?
@@ -43,9 +46,17 @@ struct ContentView: View {
             }
     }
 
+    private var opensRowDate: Bool {
+        let parameter = footerStore.rowEditing?.parameter
+        return parameter == .scheduled || parameter == .deadline
+    }
+
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
-            footerStore.rowEditing == nil && !keyboardVisible && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+            let editing = footerStore.rowEditing
+            let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
+            let exitsForDate = opensRowDate && daySheetPhase == .presented
+            return (editing?.parameter == nil || exitsForDate) && !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil
         }, set: { _ in })
     }
@@ -58,9 +69,24 @@ struct ContentView: View {
     var body: some View {
         workspaceWithEditor
             .sheet(isPresented: presentsDaySheet, onDismiss: {
+                daySheetPhase = .hidden
                 dayPaging.isCalendarVisible = false
                 if isRequestingCapture { beginCapture() }
-            }) { daySheet }
+            }) {
+                daySheet
+                    .background {
+                        if opensRowDate && daySheetPhase == .presented {
+                            TaskDaySheetExit(reduceMotion: reduceMotion) {
+                                guard opensRowDate, daySheetPhase == .presented else { return }
+                                var transaction = Transaction()
+                                transaction.disablesAnimations = true
+                                withTransaction(transaction) { daySheetPhase = .offscreen }
+                            }
+                        }
+                    }
+                    .onAppear { daySheetPhase = .presented }
+            }
+            .environment(\.workspaceDaySheetPresented, daySheetPhase != .hidden)
             .environment(\.workspaceKeyboardVisible, keyboardVisible)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
@@ -130,7 +156,7 @@ struct ContentView: View {
 
     private var projectsWorkspace: some View {
         NavigationStack(path: $projectPath) {
-            GeometryReader { geometry in
+            GeometryReader { _ in
                 List {
                     projectLink("No project", selection: .unassigned)
                     ForEach(store.availableProjects.map { UTF8String($0) }) { project in
@@ -144,7 +170,7 @@ struct ContentView: View {
                 .accessibilityIdentifier("projects-list")
                 .contentMargins(.bottom, TaskWorkspaceFooter.reservedHeight, for: .scrollContent)
                 .overlay(alignment: .bottom) {
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry, controls: workspaceControls)
+                    TaskWorkspaceFooter(paging: dayPaging)
                 }
             }
             .navigationTitle("Projects")
@@ -175,8 +201,7 @@ struct ContentView: View {
 
     @ViewBuilder private func taskDestination(_ id: UUID) -> some View {
         TaskLinkedTaskList(source: store, taskID: id, dayPaging: dayPaging,
-                           workspaceControls: TaskWorkspaceControls(workspace: nil, capture: capture),
-                           openPlannerDay: openPlannerDayFromLinkedTask, onStoreAppear: { linkedStore = $0 })
+                           hasWorkspaceFooter: true, onStoreAppear: { linkedStore = $0 })
             .id(linkedTaskPresentationID)
     }
 
@@ -319,7 +344,7 @@ struct ContentView: View {
     }
 
     private func taskList(title: String? = nil) -> some View {
-        TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, workspaceControls: workspaceControls)
+        TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: true)
             .navigationTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

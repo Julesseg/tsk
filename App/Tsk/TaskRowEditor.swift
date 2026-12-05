@@ -232,13 +232,14 @@ private struct TaskRowPickerPresentation: ViewModifier {
     let editing: TaskRowEditing
     let parameter: TaskRowParameter
     var tags: [String] = []
+    @Environment(\.workspaceDaySheetPresented) private var daySheetPresented
     @Namespace private var presentationNamespace
 
     func body(content: Content) -> some View {
         content
             .matchedTransitionSource(id: parameter.id, in: presentationNamespace)
             .popover(isPresented: Binding(
-                get: { editing.parameter == parameter },
+                get: { editing.parameter == parameter && !daySheetPresented },
                 set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
             ), attachmentAnchor: .rect(.bounds)) {
                 TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
