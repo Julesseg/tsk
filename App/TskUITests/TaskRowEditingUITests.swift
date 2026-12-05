@@ -61,8 +61,18 @@ import XCTest
         XCTAssertEqual(plannerSheet.frame, compactFrame)
 
         _ = expandTask(app)
+        openTaskRowParameter("deadline", app: app)
+        XCTAssertTrue(app.buttons["close-row-parameter"].waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
+        try tapOutsideParameter(app)
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
+        XCTAssertEqual(plannerSheet.frame, compactFrame)
+
         openTaskRowParameter("scheduled", app: app)
-        app.buttons["remove-scheduled"].tap()
+        let removeScheduled = app.buttons["remove-scheduled"]
+        XCTAssertTrue(removeScheduled.waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
+        removeScheduled.tap()
         XCTAssertTrue(title.isHittable)
         closeTaskRow(app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))

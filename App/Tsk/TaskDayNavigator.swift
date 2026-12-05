@@ -528,3 +528,51 @@ struct TaskPlannerLeadingDate: View {
         .accessibilityIdentifier("planner-leading-\(task.id.uuidString)")
     }
 }
+
+struct TaskDaySheetExit: UIViewControllerRepresentable {
+    let reduceMotion: Bool
+    let completion: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.reduceMotion = reduceMotion
+        controller.completion = completion
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.cancelExit?()
+    }
+
+    final class Controller: UIViewController {
+        var reduceMotion = false
+        var completion: (() -> Void)?
+        var cancelExit: (() -> Void)?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            let container = sequence(first: self, next: \.parent)
+                .compactMap { $0.presentationController?.containerView }
+                .first { view.isDescendant(of: $0) }
+            guard !reduceMotion, let window = view.window, let container else {
+                completion?()
+                return
+            }
+            let top = view.convert(view.bounds, to: window).minY
+            let distance = window.bounds.maxY - top + window.safeAreaInsets.bottom
+            let original = container.transform
+            let animator = UIViewPropertyAnimator(duration: 0.28, curve: .easeInOut) {
+                container.transform = original.translatedBy(x: 0, y: distance)
+            }
+            cancelExit = {
+                animator.stopAnimation(true)
+                container.transform = original
+            }
+            animator.addCompletion { [weak self] _ in
+                self?.cancelExit = nil
+                self?.completion?()
+            }
+            animator.startAnimation()
+        }
+    }
+}

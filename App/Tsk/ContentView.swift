@@ -4,6 +4,8 @@ import TskNative
 import EventKit
 
 struct ContentView: View {
+    private enum DaySheetPhase { case hidden, presented, offscreen }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(TaskURLController.self) private var automation
@@ -13,7 +15,7 @@ struct ContentView: View {
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
     @State private var daySheetSuspended = false
-    @State private var daySheetPresented = false
+    @State private var daySheetPhase = DaySheetPhase.hidden
     @State private var keyboardVisible = false
     @State private var isShowingSettings = false
     @State private var linkedStore: TaskStore?
@@ -44,11 +46,17 @@ struct ContentView: View {
             }
     }
 
+    private var opensRowDate: Bool {
+        let parameter = footerStore.rowEditing?.parameter
+        return parameter == .scheduled || parameter == .deadline
+    }
+
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
             let editing = footerStore.rowEditing
             let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
-            return editing?.parameter == nil && !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+            let exitsForDate = opensRowDate && daySheetPhase == .presented
+            return (editing?.parameter == nil || exitsForDate) && !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil
         }, set: { _ in })
     }
@@ -61,11 +69,24 @@ struct ContentView: View {
     var body: some View {
         workspaceWithEditor
             .sheet(isPresented: presentsDaySheet, onDismiss: {
-                daySheetPresented = false
+                daySheetPhase = .hidden
                 dayPaging.isCalendarVisible = false
                 if isRequestingCapture { beginCapture() }
-            }) { daySheet.onAppear { daySheetPresented = true } }
-            .environment(\.workspaceDaySheetPresented, daySheetPresented)
+            }) {
+                daySheet
+                    .background {
+                        if opensRowDate && daySheetPhase == .presented {
+                            TaskDaySheetExit(reduceMotion: reduceMotion) {
+                                guard opensRowDate, daySheetPhase == .presented else { return }
+                                var transaction = Transaction()
+                                transaction.disablesAnimations = true
+                                withTransaction(transaction) { daySheetPhase = .offscreen }
+                            }
+                        }
+                    }
+                    .onAppear { daySheetPhase = .presented }
+            }
+            .environment(\.workspaceDaySheetPresented, daySheetPhase != .hidden)
             .environment(\.workspaceKeyboardVisible, keyboardVisible)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
