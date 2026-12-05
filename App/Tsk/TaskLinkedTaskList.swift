@@ -6,19 +6,17 @@ struct TaskLinkedTaskList: View {
     @State private var calendar: TodayCalendarController
     @State private var dayPaging: TaskDayPaging
     @State private var taskActionDraftID = UUID()
-    private let workspaceControls: TaskWorkspaceControls?
+    private let hasWorkspaceFooter: Bool
     private let onStoreAppear: ((TaskStore) -> Void)?
-    private let openPlannerDay: ((Date) -> Void)?
     @Environment(TaskURLController.self) private var automation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(source: TaskStore, taskID: UUID, dayPaging: TaskDayPaging? = nil, workspaceControls: TaskWorkspaceControls? = nil,
-         openPlannerDay: ((Date) -> Void)? = nil, onStoreAppear: ((TaskStore) -> Void)? = nil) {
+    init(source: TaskStore, taskID: UUID, dayPaging: TaskDayPaging? = nil, hasWorkspaceFooter: Bool = false,
+         onStoreAppear: ((TaskStore) -> Void)? = nil) {
         self.onStoreAppear = onStoreAppear
         self.source = source
-        self.workspaceControls = workspaceControls
-        self.openPlannerDay = openPlannerDay
+        self.hasWorkspaceFooter = hasWorkspaceFooter
         _store = State(initialValue: source.linkedTaskStore(for: taskID))
         _calendar = State(initialValue: TodayCalendarController(manager: source.manager))
         _dayPaging = State(initialValue: dayPaging ?? TaskDayPaging())
@@ -29,8 +27,7 @@ struct TaskLinkedTaskList: View {
     var body: some View {
         Group {
             if showsTaskList {
-                TaskListView(store: store, calendar: calendar, dayPaging: dayPaging,
-                             workspaceControls: workspaceControls, openPlannerDay: openPlannerDay)
+                TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: hasWorkspaceFooter)
             } else if store.isLoading {
                 ProgressView()
             } else {
@@ -38,15 +35,6 @@ struct TaskLinkedTaskList: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-            if !showsTaskList, let workspaceControls {
-                GeometryReader { geometry in
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry,
-                                        controls: workspaceControls, openPlannerDay: openPlannerDay)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-            }
-        }
         .navigationTitle("Linked task")
         .navigationBarBackButtonHidden(true)
         .toolbar {
