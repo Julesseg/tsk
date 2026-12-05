@@ -59,6 +59,7 @@ jobs:
           python3 scripts/test-create-ui-test-simulator.py
           python3 scripts/test-ui-test-selection.py
           python3 scripts/test-ui-shard-checks.py
+          python3 scripts/test-ci-runner-retry.py
           python3 scripts/test-ci-execution.py
           python3 scripts/test-native-test-selection.py
       - name: Decide whether to run tests
