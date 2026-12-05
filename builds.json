@@ -1,0 +1,32 @@
+[
+  {
+    "pr": 150,
+    "title": "fix(planner): preserve the sheet while toggling task rows",
+    "sha": "48f0501",
+    "time": "2026-12-05T21:33:24.733Z"
+  },
+  {
+    "pr": 151,
+    "title": "ci: retry unassigned macOS runners once",
+    "sha": "a676e0d",
+    "time": "2026-12-05T13:58:52.939Z"
+  },
+  {
+    "pr": 149,
+    "title": "feat(recurrence): edit series from generated occurrences",
+    "sha": "49ee085",
+    "time": "2026-12-04T16:31:11.825Z"
+  },
+  {
+    "pr": 148,
+    "title": "feat(planner): open the date pill into a native calendar sheet",
+    "sha": "4dc4081",
+    "time": "2026-12-03T00:34:22.134Z"
+  },
+  {
+    "pr": 147,
+    "title": "fix(settings): keep destinations on the Settings stack",
+    "sha": "8e724c7",
+    "time": "2026-12-01T11:41:11.107Z"
+  }
+]
