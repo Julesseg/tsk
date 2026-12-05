@@ -14,15 +14,14 @@ struct TaskListView: View {
     @State private var isVisible = false
     @State private var selectionBarHeight: CGFloat = 0
     @State var dayPaging = TaskDayPaging()
-    var workspaceControls: TaskWorkspaceControls? = nil
-    var openPlannerDay: ((Date) -> Void)? = nil
+    var hasWorkspaceFooter = false
 
     var body: some View {
         GeometryReader { geometry in
         let keyboardInset = keyboardOverlap(in: geometry.frame(in: .global))
         let isPickerClosed = store.selectionDateField == nil
         let showsNavigator = !keyboardVisible && store.rowEditing?.isTextInputActive != true &&
-            (store.isDayPage || store.isSelectingTasks || workspaceControls != nil)
+            (store.isDayPage || store.isSelectingTasks || hasWorkspaceFooter)
         let footerHeight = (showsNavigator ? TaskWorkspaceFooter.reservedHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
@@ -118,8 +117,7 @@ struct TaskListView: View {
                         .transition(.opacity)
                 }
                 if showsNavigator {
-                    TaskWorkspaceFooter(store: store, paging: dayPaging, geometry: geometry,
-                                        controls: workspaceControls, openPlannerDay: openPlannerDay)
+                    TaskWorkspaceFooter(paging: dayPaging)
                 }
             }
             .frame(width: geometry.size.width)
