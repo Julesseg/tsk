@@ -125,7 +125,7 @@ struct TaskListView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: store.isSelectingTasks)
         }
         .onChange(of: store.completionContext) { _, _ in store.endTaskSelection() }
-        .modifier(TaskRowFocusOffset(editing: store.rowEditing))
+        .modifier(TaskRowFocusPadding(editing: store.rowEditing))
         .transaction { if store.rowEditing != nil { $0.animation = nil } }
         .safeAreaPadding(.bottom, store.rowEditing == nil ? 0 : keyboardInset)
         .environment(\.taskRowAvailableHeight, max(120, geometry.size.height - keyboardInset - 24))
@@ -578,11 +578,11 @@ private struct TaskRowTapButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-private struct TaskRowFocusOffset: ViewModifier {
+private struct TaskRowFocusPadding: ViewModifier {
     let editing: TaskRowEditing?
 
     func body(content: Content) -> some View {
-        content.offset(y: -(editing.map { $0.focusInset * $0.revealProgress } ?? 0))
+        content.padding(.top, -(editing.map { $0.focusInset * $0.revealProgress } ?? 0))
     }
 }
 

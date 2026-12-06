@@ -55,6 +55,8 @@ import XCTest
         XCTAssertTrue(title.exists)
         XCTAssertTrue(plannerSheet.exists, "Expanding a task must keep the native planner sheet on screen")
         XCTAssertEqual(plannerSheet.frame, compactFrame)
+        XCTAssertEqual(app.collectionViews["task-list"].frame.maxY, app.frame.maxY, accuracy: 1,
+                       "Expanded task rows must keep drawing beneath the floating planner sheet")
         closeTaskRow(app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
         XCTAssertTrue(plannerSheet.exists, "Collapsing a task must leave the native planner sheet on screen")
@@ -349,6 +351,9 @@ import XCTest
             task["description"] = String(repeating: "Review the release and accessibility findings with the product team. ", count: 16)
         }
         var records = [taskID: task, "A0000000-0000-0000-0000-000000000002": ["description": "Review accessibility findings", "status": "pending"]]
+        if onToday {
+            records["A0000000-0000-0000-0000-000000000002"]?["scheduled"] = "1792144740"
+        }
         for (index, project) in projects.enumerated() {
             records[String(format: "B0000000-0000-0000-0000-%012d", index)] = ["description": project, "status": "completed", "project": project]
         }
