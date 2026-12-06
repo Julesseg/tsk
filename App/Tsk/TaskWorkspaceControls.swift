@@ -3,32 +3,19 @@ import TskCore
 
 extension EnvironmentValues {
     @Entry var workspaceKeyboardVisible = false
+    @Entry var workspaceDaySheetPresented = false
 }
 
 struct TaskWorkspaceFooter: View {
-    @Environment(\.workspaceKeyboardVisible) private var keyboardVisible
-    let store: TaskStore
     let paging: TaskDayPaging
-    let geometry: GeometryProxy
-    let controls: TaskWorkspaceControls?
-    var openPlannerDay: ((Date) -> Void)? = nil
 
     static let reservedHeight = TaskDayNavigator.compactHeight + 8
 
     var body: some View {
-        let navigator = TaskDayNavigator(store: store, paging: paging,
-                                         controls: controls, openPlannerDay: openPlannerDay)
-        Group {
-            if let editing = store.rowEditing, !editing.isTextInputActive, !keyboardVisible {
-                navigator.bar(width: geometry.size.width, allowsDateNavigation: false)
-                    .glassEffect(.regular, in: Capsule())
-                    .padding(.horizontal, 8)
-            } else {
-                Color.clear.allowsHitTesting(false)
-            }
-        }
-        .frame(height: Self.reservedHeight)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
+        Color.clear
+            .allowsHitTesting(false)
+            .frame(height: Self.reservedHeight)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { paging.navigatorBounds = $0 }
     }
 }
 

@@ -4,7 +4,7 @@ import TskCore
 struct TaskDayNavigator: View {
     let store: TaskStore
     let paging: TaskDayPaging
-    let controls: TaskWorkspaceControls?
+    let controls: TaskWorkspaceControls
     var openPlannerDay: ((Date) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var windowBottomInset: CGFloat = 0
@@ -18,7 +18,8 @@ struct TaskDayNavigator: View {
     private var expanded: PresentationDetent { .height(Self.compactHeight + calendarHeight - windowBottomInset) }
 
     private var calendar: Calendar { .autoupdatingCurrent }
-    private var canChooseDate: Bool { !store.isSelectionPressActive && !store.isSelectionGestureActive && store.rowEditing == nil && !store.isSaving }
+    private var isEditing: Bool { store.rowEditing != nil }
+    private var canChooseDate: Bool { !store.isSelectionPressActive && !store.isSelectionGestureActive && !isEditing && !store.isSaving }
     private var canPage: Bool { store.isDayPage && !store.isSelectingTasks && store.taskDrag == nil && !paging.isCalendarVisible }
     private var today: Date { calendar.startOfDay(for: store.currentDate) }
     private var canReturnToToday: Bool {
@@ -43,34 +44,37 @@ struct TaskDayNavigator: View {
             .scrollDisabled(!paging.isCalendarVisible)
             .accessibilityIdentifier("planner-sheet-content")
         }
-        .presentationDetents([compact, expanded], selection: Binding(
-            get: { paging.isCalendarVisible ? expanded : compact },
+        .presentationDetents(isEditing ? [compact] : [compact, expanded], selection: Binding(
+            get: { !isEditing && paging.isCalendarVisible ? expanded : compact },
             set: { detent in
-                if detent == expanded || detent == compact { paging.isCalendarVisible = detent == expanded }
+                if detent == expanded || detent == compact { paging.isCalendarVisible = !isEditing && detent == expanded }
             }
         ))
         .presentationDragIndicator(.hidden)
         .presentationContentInteraction(.resizes)
         .presentationBackgroundInteraction(.enabled(upThrough: compact))
         .interactiveDismissDisabled()
+        .onChange(of: isEditing, initial: true) { _, editing in
+            if editing && paging.isCalendarVisible { closeCalendar() }
+        }
         .onChange(of: paging.isCalendarVisible) { _, visible in
             if !visible { calendarSession = UUID() }
         }
         .onChange(of: store.completionContext) { _, _ in closeCalendar() }
     }
 
-    func bar(width: CGFloat, allowsDateNavigation: Bool = true) -> some View {
+    private func bar(width: CGFloat) -> some View {
         HStack(spacing: 8) {
-            if let workspace = controls?.workspace {
+            if let workspace = controls.workspace {
                 TaskWorkspaceControls.menu(workspace)
             } else {
                 Color.clear.frame(width: Self.rowHeight)
             }
             dateLabel
-                .accessibilityHidden(allowsDateNavigation)
+                .accessibilityHidden(!isEditing)
                 .frame(maxWidth: .infinity)
                 .overlay {
-                    if allowsDateNavigation {
+                    if !isEditing {
                         TaskDayPillInput(day: store.isDayPage ? store.displayedDay : nil, hint: pillHint,
                                          windowBottomInset: $windowBottomInset, canReturnToToday: canReturnToToday,
                                          activate: toggleCalendar, returnToToday: returnToToday) { distance, velocity, state in
@@ -78,17 +82,13 @@ struct TaskDayNavigator: View {
                         }
                     }
                 }
-            if let controls {
-                Button(action: controls.capture) {
-                    Image(systemName: "plus").frame(width: Self.rowHeight, height: Self.rowHeight)
-                        .background(.quaternary, in: Circle())
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("New task")
-                .accessibilityIdentifier("new-task")
-            } else {
-                Color.clear.frame(width: Self.rowHeight)
+            Button(action: controls.capture) {
+                Image(systemName: "plus").frame(width: Self.rowHeight, height: Self.rowHeight)
+                    .background(.quaternary, in: Circle())
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("New task")
+            .accessibilityIdentifier("new-task")
         }
         .font(.title2)
         .buttonStyle(.plain)
@@ -526,5 +526,53 @@ struct TaskPlannerLeadingDate: View {
             "Scheduled " + $0.date.formatted(date: .abbreviated, time: $0.hasTime ? .shortened : .omitted)
         } ?? "Unscheduled")
         .accessibilityIdentifier("planner-leading-\(task.id.uuidString)")
+    }
+}
+
+struct TaskDaySheetExit: UIViewControllerRepresentable {
+    let reduceMotion: Bool
+    let completion: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.reduceMotion = reduceMotion
+        controller.completion = completion
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.cancelExit?()
+    }
+
+    final class Controller: UIViewController {
+        var reduceMotion = false
+        var completion: (() -> Void)?
+        var cancelExit: (() -> Void)?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            let container = sequence(first: self, next: \.parent)
+                .compactMap { $0.presentationController?.containerView }
+                .first { view.isDescendant(of: $0) }
+            guard !reduceMotion, let window = view.window, let container else {
+                completion?()
+                return
+            }
+            let top = view.convert(view.bounds, to: window).minY
+            let distance = window.bounds.maxY - top + window.safeAreaInsets.bottom
+            let original = container.transform
+            let animator = UIViewPropertyAnimator(duration: 0.28, curve: .easeInOut) {
+                container.transform = original.translatedBy(x: 0, y: distance)
+            }
+            cancelExit = {
+                animator.stopAnimation(true)
+                container.transform = original
+            }
+            animator.addCompletion { [weak self] _ in
+                self?.cancelExit = nil
+                self?.completion?()
+            }
+            animator.startAnimation()
+        }
     }
 }
