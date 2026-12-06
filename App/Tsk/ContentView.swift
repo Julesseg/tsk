@@ -56,7 +56,8 @@ struct ContentView: View {
             let editing = footerStore.rowEditing
             let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
             let exitsForDate = opensRowDate && daySheetPhase == .presented
-            return (editing?.parameter == nil || exitsForDate) && !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
+            return (editing?.parameter == nil || exitsForDate) && editing?.scopeChoice == nil &&
+                !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil
         }, set: { _ in })
     }

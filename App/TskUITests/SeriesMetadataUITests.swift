@@ -36,6 +36,7 @@ final class SeriesMetadataUITests: XCTestCase {
         selectAllTasks(app)
         let alert = app.alerts["Save occurrence edits"]
         let editor = app.scrollViews["task-row-editor"]
+        let plannerSheet = app.scrollViews["planner-sheet-content"]
 
         expandOccurrence(earlier, app: app)
         openTaskRowParameter("scheduled", app: app)
@@ -45,13 +46,16 @@ final class SeriesMetadataUITests: XCTestCase {
         XCTAssertFalse(alert.exists)
 
         expandOccurrence(selected, app: app)
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
         let priority = app.buttons["row-priority"]
         tapTaskControl(priority, app: app)
         closeTaskRow(app)
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
         capture("Occurrence scope", app: app)
         alert.buttons["Only this occurrence"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(plannerSheet.waitForExistence(timeout: 5))
         expandOccurrence(later, app: app)
         XCTAssertEqual(priority.value as? String, "None")
         let laterScheduled = try XCTUnwrap(app.buttons["row-scheduled"].value as? String)
@@ -65,6 +69,7 @@ final class SeriesMetadataUITests: XCTestCase {
         app.buttons["remove-scheduled"].tap()
         closeTaskRow(app)
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertFalse(plannerSheet.exists)
         alert.buttons["This and following occurrences"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 10))
         expandOccurrence(later, app: app)

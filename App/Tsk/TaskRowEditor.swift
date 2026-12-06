@@ -2,6 +2,7 @@ import SwiftUI
 import TskCore
 
 struct TaskRowEditor: View {
+    @Environment(\.workspaceDaySheetPresented) private var daySheetPresented
     let store: TaskStore
     @Bindable var editing: TaskRowEditing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +40,7 @@ struct TaskRowEditor: View {
         .clipped()
         .buttonStyle(.borderless)
         .alert("Save occurrence edits", isPresented: Binding(
-            get: { editing.scopeChoice != nil },
+            get: { editing.scopeChoice != nil && !daySheetPresented },
             set: { showing in
                 if !showing { Task { @MainActor in editing.chooseScope(includingFollowingOccurrences: nil) } }
             }
