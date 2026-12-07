@@ -358,8 +358,8 @@ final class TaskStore {
         }
     }
 
-    func updateRow(_ draft: TaskRowDraft) async -> TaskRecord? {
-        await perform { try await $0.updateRow(draft) }
+    func updateRow(_ draft: TaskRowDraft, includingFollowingOccurrences: Bool) async -> TaskRecord? {
+        await perform { try await $0.updateRow(draft, includingFollowingOccurrences: includingFollowingOccurrences) }
     }
 
     func complete(id: UUID) async -> TaskRecord? {

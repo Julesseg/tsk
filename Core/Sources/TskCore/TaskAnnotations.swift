@@ -43,11 +43,11 @@ public extension TaskManager {
 }
 
 extension TaskRecord {
-    func nextAnnotationReference(at date: Date) throws -> String {
+    func nextAnnotationReference(at date: Date, alsoOn others: [TaskRecord] = []) throws -> String {
         let instant = date.timeIntervalSince1970
         guard instant.isFinite, let initialTimestamp = Int64(exactly: instant.rounded(.towardZero)) else { throw TaskManagementError.invalidAnnotationTimestamp }
         var timestamp = initialTimestamp
-        while attributes["annotation_\(timestamp)"] != nil {
+        while attributes["annotation_\(timestamp)"] != nil || others.contains(where: { $0.attributes["annotation_\(timestamp)"] != nil }) {
             let next = timestamp.addingReportingOverflow(1)
             guard !next.overflow else { throw TaskManagementError.invalidAnnotationTimestamp }
             timestamp = next.partialValue
