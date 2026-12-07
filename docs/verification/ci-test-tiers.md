@@ -280,6 +280,15 @@ metadata, repeat assertions and changed-code defects. At most one targeted
 same-source retry for evidenced infrastructure failure; keep the first verdict
 and stop repeated retries if the cause persists.
 
+The **Retry unassigned CI runners** workflow automates that one retry for PR CI
+when a macOS UI job is cancelled before any steps start and GitHub explicitly
+reports that no hosted runner was acquired. It reruns failed jobs on the same
+run only if every failure is a confirmed runner assignment failure or its
+iPhone rollup. It skips superseded or closed PR runs, later attempts, generic
+cancellations and test or build failures. The previous attempt remains available
+in Actions. The retry workflow runs from the default branch and never executes
+code from the triggering PR.
+
 Documentation-only pushes to `main` run routing and named UI workers on Linux
 without Xcode or simulators. Unknown, mixed, empty or invalid push diffs run
 normal tests. PRs and manual dispatch always request test coverage. The
