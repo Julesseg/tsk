@@ -35,7 +35,8 @@ public struct TaskNotificationPlan: Sendable {
         }
 
         untimedTaskAlerts = tasks.compactMap { task in
-            guard task.canComplete, let scheduled = task.scheduled(calendar: calendar), !scheduled.hasTime,
+            guard task.canComplete, !task.hasRolledOverSchedule,
+                  let scheduled = task.scheduled(calendar: calendar), !scheduled.hasTime,
                   let fireDate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: scheduled.date),
                   calendar.isDate(fireDate, inSameDayAs: scheduled.date), fireDate > now else { return nil }
             if let deadline = task.dateIntent(for: .deadline, calendar: calendar),

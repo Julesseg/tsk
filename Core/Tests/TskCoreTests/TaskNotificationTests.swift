@@ -3,6 +3,50 @@ import Testing
 @testable import TskCore
 
 struct TaskNotificationTests {
+    @Test func untimedAlertsSkipRolloverUntilTheTaskIsExplicitlyRescheduled() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = Date(timeIntervalSince1970: 1_893_456_000)
+        let yesterday = today.addingTimeInterval(-86_400)
+        let tomorrow = today.addingTimeInterval(86_400)
+        let alertTime = DateComponents(hour: 9, minute: 0)
+
+        func task(_ title: String, on day: Date, deadline: Date? = nil) -> TaskRecord {
+            var draft = TaskDraft(attributes: ["status": "pending", "description": title])
+            draft.setScheduled(.init(date: day, hasTime: false))
+            if let deadline { draft.setDateIntent(.init(date: deadline, hasTime: true), for: .deadline) }
+            return TaskRecord(id: UUID(), attributes: draft.attributes)
+        }
+
+        let carried = task("Yesterday's work", on: yesterday, deadline: today.addingTimeInterval(36_000))
+        let scheduled = task("Today's work", on: today)
+        let replica = OccurrenceReplica(records: [carried, scheduled], allowsSingleWrites: true)
+        let manager = TaskManager(replica: replica, now: { today.addingTimeInterval(28_800) }, calendar: calendar)
+
+        try await manager.rollOverUntimedScheduledTasks()
+        let dayPage = try await manager.dayPage(on: today)
+        #expect(dayPage.map(\.id) == [scheduled.id, carried.id])
+        var drag = try TaskDragSession(tasks: dayPage, ids: [carried.id], context: .day(today), calendar: calendar)
+        drag.cross(scheduled.id)
+        _ = try await manager.drop(drag)
+        _ = try await manager.update(id: carried.id, changes: ["description": "Still yesterday's work"])
+
+        let plan = try await manager.notificationPlan(untimedTaskTime: alertTime)
+        #expect(plan.untimedTaskAlerts.map(\.taskID) == [scheduled.id])
+        #expect(plan.taskAlerts.map(\.taskID) == [carried.id])
+
+        let nextDay = TaskManager(replica: replica, now: { tomorrow.addingTimeInterval(28_800) }, calendar: calendar)
+        try await nextDay.rollOverUntimedScheduledTasks()
+        let rolledAgain = try await nextDay.notificationPlan(untimedTaskTime: alertTime)
+        #expect(rolledAgain.untimedTaskAlerts.isEmpty)
+
+        var edit = TaskRowDraft(task: try await nextDay.task(id: carried.id))
+        edit.taskDraft.setScheduled(.init(date: tomorrow, hasTime: false))
+        _ = try await nextDay.updateRow(edit)
+        let rescheduled = try await nextDay.notificationPlan(untimedTaskTime: alertTime)
+        #expect(rescheduled.untimedTaskAlerts.map(\.taskID) == [carried.id])
+    }
+
     @Test func sharedTimeAlertsEachUntimedTaskOnItsScheduledDay() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))

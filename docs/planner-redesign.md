@@ -90,7 +90,7 @@ Completed tasks stay checked and dimmed, preserving order on the planner page th
 
 An actionable task can alert at its future timed Scheduled and Deadline values. The iPhone presents these as Time Sensitive notifications with the task title as the sole app-supplied text. Alerts are independent of planner placement.
 
-Settings can enable a shared local alert time for untimed Scheduled tasks. Each eligible task gets its own notification on its Scheduled day. If its timed Deadline falls at the same instant, the task alerts once. Untimed Deadline dates do not create alerts.
+Settings can enable a shared local alert time for untimed Scheduled tasks. Each eligible task gets its own notification on its Scheduled day. Automatic rollover does not create another alert, but explicitly rescheduling a rolled-over task makes it eligible again. If its timed Deadline falls at the same instant, the task alerts once. Untimed Deadline dates do not create alerts.
 
 ## Acceptance examples
 
@@ -102,7 +102,7 @@ Settings can enable a shared local alert time for untimed Scheduled tasks. Each 
 | Drag across an overdue task last | Copy its original overdue Scheduled value; the dragged task can become carried-over |
 | Several selected tasks are dragged across one timed row | All receive that row's Scheduled date and time on drop, preserving their relative order |
 | Deadline-only task without a project | Visible in Inbox and on its fallback planner day |
-| Yesterday's untimed task is unfinished at midnight | Appears on Today with yesterday's date; no automatic date rewrite |
+| Yesterday's untimed task is unfinished when the planner refreshes | Rolls into Today without a new untimed alert |
 | Explicit midnight versus a date without time | Midnight alerts as a timed Scheduled value. An untimed Scheduled task alerts at the shared time when enabled. |
 
 ## Implementation boundary

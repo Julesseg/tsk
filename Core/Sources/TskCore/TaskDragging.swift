@@ -51,6 +51,7 @@ public struct TaskDragSession: Sendable {
         var moving = tasks.filter { ids.contains($0.id) }
         if case .day = context, let intent = target.plannerDate(calendar: calendar) {
             moving = moving.map { task in
+                if task.hasRolledOverSchedule && task.scheduled(calendar: calendar) == intent { return task }
                 var copy = task
                 var draft = TaskDraft(attributes: task.attributes)
                 draft.setScheduled(intent)
