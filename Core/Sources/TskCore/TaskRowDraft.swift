@@ -121,7 +121,7 @@ public struct TaskRowDraft: Equatable, Sendable {
     }
 
     static func isScheduledAttribute(_ key: String) -> Bool {
-        key == "scheduled" || key == TaskScheduledDate.attribute
+        key == "scheduled" || key == TaskScheduledDate.attribute || key == TaskScheduledDate.rolloverAttribute
     }
 
     var hasNewNote: Bool { !noteInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

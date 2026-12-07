@@ -39,8 +39,9 @@ extension TaskManager {
         let others = [template] + following
         let newNote = try draft.hasNewNote ? selected.nextAnnotationReference(at: instant, alsoOn: others) : nil
         var sharedChanges = changes
-        sharedChanges.removeValue(forKey: TaskDateField.scheduled.attribute)
-        sharedChanges.removeValue(forKey: TaskDateField.scheduled.precisionAttribute)
+        for key in changes.keys where TaskRowDraft.isScheduledAttribute(key) {
+            sharedChanges.removeValue(forKey: key)
+        }
         let deadline = TaskDateField.deadline
         let editsDeadline = changes.keys.contains(deadline.attribute) || changes.keys.contains(deadline.precisionAttribute)
         let updates = try ([selected] + others).compactMap { record -> TaskAtomicUpdate? in

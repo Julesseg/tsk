@@ -126,3 +126,30 @@ import Testing
     #expect(saved.deadline == expectedDeadline)
     #expect(saved.dateIntent(for: .deadline, calendar: calendar)?.hasTime == true)
 }
+
+@Test func occurrenceScopedEditsKeepRolloverMetadataLocalToScheduled() async throws {
+    let template = TaskRecord(id: UUID(), attributes: [
+        "status": "recurring", "description": "Series", "due": "1000", "mask": "--"
+    ])
+    let rollover = TaskScheduledDate.rolloverAttribute
+    func child(_ position: String, due: String) -> TaskRecord {
+        TaskRecord(id: UUID(), attributes: [
+            "status": "pending", "description": "Occurrence", "parent": template.id.uuidString,
+            "imask": position, "due": due, "scheduled": "500", rollover: "500"
+        ])
+    }
+    let selected = child("0", due: "1000")
+    let following = child("1", due: "87400")
+    let manager = TaskManager(replica: OccurrenceReplica(records: [template, selected, following]), now: { Date(timeIntervalSince1970: 100) })
+
+    var draft = TaskRowDraft(task: selected)
+    draft.taskDraft.plannedDate = Date(timeIntervalSince1970: 600)
+    #expect(try !draft.hasSeriesChanges)
+    draft.taskDraft.description = "From here"
+    let saved = try await manager.updateRow(draft, includingFollowingOccurrences: true)
+    let later = try await manager.task(id: following.id)
+    #expect(saved.attributes[rollover] == nil)
+    #expect(later.description == "From here")
+    #expect(later.attributes["scheduled"] == "500")
+    #expect(later.attributes[rollover] == "500")
+}
