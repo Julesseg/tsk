@@ -45,6 +45,7 @@ public extension TaskDraft {
         set {
             attributes["scheduled"] = newValue.map { String(Int($0.timeIntervalSince1970)) }
             attributes[TaskScheduledDate.attribute] = nil
+            attributes[TaskScheduledDate.rolloverAttribute] = nil
         }
     }
 
@@ -83,6 +84,7 @@ public extension TaskManager {
                 var rolled = task
                 var draft = TaskDraft(attributes: task.attributes)
                 draft.setScheduled(.init(date: currentDay, hasTime: false))
+                draft.attributes[TaskScheduledDate.rolloverAttribute] = draft.attributes[TaskDateField.scheduled.attribute]
                 rolled.attributes = draft.attributes
                 return rolled
             }

@@ -65,6 +65,7 @@ public enum TaskDateChange: Equatable, Sendable {
             }
         case .remove: draft.setDateIntent(nil, for: field)
         }
+        if field == .scheduled { draft.attributes[TaskScheduledDate.rolloverAttribute] = nil }
         return draft.attributes.changes(comparedTo: task.attributes)
     }
 }

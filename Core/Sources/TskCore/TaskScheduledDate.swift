@@ -13,6 +13,7 @@ public struct TaskScheduledDate: Equatable, Sendable {
 extension TaskScheduledDate {
     static let attribute = "tsk_scheduled_precision"
     static let deadlineAttribute = "tsk_deadline_precision"
+    static let rolloverAttribute = "tsk_scheduled_rollover"
 
     static func read(from attributes: TaskAttributes, field: TaskDateField = .scheduled, calendar: Calendar, inferDeadlinePrecision: Bool = false) -> Self? {
         guard let date = planningDate(attributes[field.attribute]) else { return nil }
@@ -36,6 +37,13 @@ public extension TaskRecord {
     }
 }
 
+extension TaskRecord {
+    var hasRolledOverSchedule: Bool {
+        guard let rollover = attributes[TaskScheduledDate.rolloverAttribute] else { return false }
+        return rollover == attributes[TaskDateField.scheduled.attribute]
+    }
+}
+
 public extension TaskDraft {
     func scheduled(calendar: Calendar = .autoupdatingCurrent) -> TaskScheduledDate? {
         TaskScheduledDate.read(from: attributes, calendar: calendar)
@@ -48,6 +56,9 @@ public extension TaskDraft {
     mutating func restoreDate(_ field: TaskDateField, from draft: TaskDraft) {
         attributes[field.attribute] = draft.attributes[field.attribute]
         attributes[field.precisionAttribute] = draft.attributes[field.precisionAttribute]
+        if field == .scheduled {
+            attributes[TaskScheduledDate.rolloverAttribute] = draft.attributes[TaskScheduledDate.rolloverAttribute]
+        }
     }
 
     mutating func setScheduled(_ value: TaskScheduledDate?) {
@@ -55,6 +66,7 @@ public extension TaskDraft {
     }
 
     mutating func setDateIntent(_ value: TaskScheduledDate?, for field: TaskDateField) {
+        if field == .scheduled { attributes[TaskScheduledDate.rolloverAttribute] = nil }
         if let value {
             let seconds = String(Int(value.date.timeIntervalSince1970))
             attributes[field.attribute] = seconds

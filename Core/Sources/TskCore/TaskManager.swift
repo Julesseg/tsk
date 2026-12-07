@@ -215,6 +215,9 @@ public actor TaskManager {
                 patch.updateValue(nil, forKey: field.precisionAttribute)
             }
         }
+        if patch[TaskDateField.scheduled.attribute] != nil, task.attributes[TaskScheduledDate.rolloverAttribute] != nil {
+            patch.updateValue(nil, forKey: TaskScheduledDate.rolloverAttribute)
+        }
         try validateScheduledChange(patch, original: task.attributes, at: now())
         for (key, value) in annotationChanges { patch.updateValue(value, forKey: key) }
         patch["modified"] = String(Int(now().timeIntervalSince1970))
