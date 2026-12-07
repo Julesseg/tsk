@@ -276,11 +276,11 @@ simultaneous clients still need inspection: concurrency is not a global cache
 or a guarantee against all duplicate dispatch races.
 
 Classify failures before retrying. Refresh a stale gate alone. Fix compilation,
-metadata, repeat assertions and changed-code defects. At most one targeted
-same-source retry for evidenced infrastructure failure; keep the first verdict
-and stop repeated retries if the cause persists.
+metadata, repeat assertions and changed-code defects. For infrastructure
+failures, retry only the affected jobs on the same source revision, preserve
+the original verdict, and investigate if the failure recurs.
 
-The **Retry unassigned CI runners** workflow automates that one retry for PR CI
+The **Retry unassigned CI runners** workflow can retry a PR CI run once
 when a macOS UI job is cancelled before any steps start and GitHub explicitly
 reports that no hosted runner was acquired. It reruns failed jobs on the same
 run only if every failure is a confirmed runner assignment failure or its
