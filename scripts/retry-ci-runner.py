@@ -21,39 +21,71 @@ def api(endpoint, *, paginate=False, post=False):
         return json.loads(response)
 
 
-def unassigned_workers(jobs):
-    workers = []
-    for job in jobs:
-        if job['status'] != 'completed':
-            return []
-        if job['conclusion'] in ('success', 'skipped', 'neutral'):
-            continue
-        if job['name'] == UI_GATE and job['conclusion'] == 'failure':
-            continue
-        if (job['name'] not in UI_WORKERS or job['conclusion'] != 'cancelled'
-                or job['labels'] != ['xcode-27'] or job['runner_id'] != 0 or job['steps'] != []):
-            return []
-        workers.append(job)
-    return workers
+def retry_reason(job):
+    if job['name'] not in UI_WORKERS or job['labels'] != ['xcode-27']:
+        return None
+    if job['conclusion'] == 'cancelled' and job['runner_id'] == 0 and not job['steps']:
+        return 'assignment'
+    failed_steps = {step.get('name') for step in job['steps'] if step.get('conclusion') == 'failure'}
+    if (job['name'].startswith('App · UI shard') and job['conclusion'] == 'failure' and job['runner_id']
+            and failed_steps == {'Run prebuilt UI tests', 'Summarize UI execution'}):
+        return 'driver'
+    return None
 
 
-def retry(repository, run_id):
+def confirmed_reason(repo, job):
+    reason = retry_reason(job)
+    if not reason:
+        return None
+    pages = api(f'{repo}/check-runs/{int(job["id"])}/annotations', paginate=True)
+    annotations = [item for page in pages for item in page]
+    if reason == 'assignment':
+        if any(item['annotation_level'] == 'failure' and item['message'] == NOT_ACQUIRED for item in annotations):
+            return reason
+    else:
+        for item in annotations:
+            if (item['annotation_level'] == 'failure' and item.get('title') != 'First UI failure'
+                    and item['message'] not in ('Process completed with exit code 1.', 'Process completed with exit code 65.')):
+                return None
+        if any(item['annotation_level'] == 'notice' and item['message'] == 'All failed cases reported an XCTest driver interruption.'
+               for item in annotations):
+            return reason
+    return None
+
+
+def retry(repository, run_id, event_attempt):
     repo = f'repos/{repository}'
     endpoint = f'{repo}/actions/runs/{int(run_id)}'
     run = api(endpoint)
     if (run['path'], run['event'], run['status'], run['conclusion'], run['run_attempt']) != (
-            '.github/workflows/ci.yml', 'pull_request', 'completed', 'failure', 1):
+            '.github/workflows/ci.yml', 'pull_request', 'completed', 'failure', event_attempt):
         return False
 
-    pages = api(f'{endpoint}/attempts/1/jobs', paginate=True)
-    workers = unassigned_workers(job for page in pages for job in page['jobs'])
-    if not workers:
+    pages = api(f'{endpoint}/attempts/{event_attempt}/jobs', paginate=True)
+    jobs = [job for page in pages for job in page['jobs']]
+    if any(job['status'] != 'completed' for job in jobs):
         return False
-    for worker in workers:
-        annotations = api(f'{repo}/check-runs/{int(worker["id"])}/annotations', paginate=True)
-        if not any(item['annotation_level'] == 'failure' and item['message'] == NOT_ACQUIRED
-                   for page in annotations for item in page):
-            return False
+    failures = [job for job in jobs if job['conclusion'] not in ('success', 'skipped', 'neutral')
+                and (job['name'], job['conclusion']) != (UI_GATE, 'failure')]
+    history = []
+    if event_attempt > 1:
+        pages = api(f'{endpoint}/jobs?filter=all&per_page=100', paginate=True)
+        history = [job for page in pages for job in page['jobs'] if job['run_attempt'] < event_attempt]
+    eligible = []
+    for job in failures:
+        reason = confirmed_reason(repo, job)
+        if reason and not any(old['name'] == job['name'] and retry_reason(old) == reason
+                              and confirmed_reason(repo, old) == reason for old in history):
+            eligible.append((job, reason))
+
+    if not eligible:
+        return False
+    if len(eligible) == len(failures):
+        rerun = f'{endpoint}/rerun-failed-jobs'
+    elif len(eligible) == 1 and eligible[0][1] == 'driver':
+        rerun = f'{repo}/actions/jobs/{int(eligible[0][0]["id"])}/rerun'
+    else:
+        return False
 
     head = quote(f'{run["head_repository"]["owner"]["login"]}:{run["head_branch"]}', safe='')
     pulls = api(f'{repo}/pulls?state=open&head={head}', paginate=True)
@@ -62,15 +94,15 @@ def retry(repository, run_id):
                for page in pulls for pr in page):
         return False
     current = api(endpoint)
-    if (current['status'], current['conclusion'], current['run_attempt']) != ('completed', 'failure', 1):
+    if (current['status'], current['conclusion'], current['run_attempt']) != ('completed', 'failure', event_attempt):
         return False
 
-    api(f'{endpoint}/rerun-failed-jobs', post=True)
-    print(f'Retrying CI run {int(run_id)} once after hosted runner assignment failed.')
+    api(rerun, post=True)
+    print('Retrying ' + ', '.join(job['name'] for job, _ in eligible))
     return True
 
 
 if __name__ == '__main__':
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-    if not retry(os.environ['GITHUB_REPOSITORY'], event['workflow_run']['id']):
+    if not retry(os.environ['GITHUB_REPOSITORY'], event['workflow_run']['id'], event['workflow_run']['run_attempt']):
         print('No automatic retry for this CI run.')

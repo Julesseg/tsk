@@ -280,14 +280,21 @@ metadata, repeat assertions and changed-code defects. For infrastructure
 failures, retry only the affected jobs on the same source revision, preserve
 the original verdict, and investigate if the failure recurs.
 
-The **Retry unassigned CI runners** workflow can retry a PR CI run once
-when a macOS UI job is cancelled before any steps start and GitHub explicitly
-reports that no hosted runner was acquired. It reruns failed jobs on the same
-run only if every failure is a confirmed runner assignment failure or its
-iPhone rollup. It skips superseded or closed PR runs, later attempts, generic
-cancellations and test or build failures. The previous attempt remains available
-in Actions. The retry workflow runs from the default branch and never executes
-code from the triggering PR.
+The **Retry interrupted iPhone CI** workflow checks completed PR runs. GitHub’s
+explicit hosted-runner assignment failure can trigger a retry when the job
+never acquired a runner or started a step. An iPhone test shard can also retry
+on a fresh runner when its xcresult accounts for every selected method and
+every failure reports one of three XCTest errors: the app has no process ID,
+XCTest could not terminate the previous app, or input event synthesis timed out.
+
+The first run and its artifacts stay in Actions. The retry runs the whole
+affected shard and its dependent gate. A sibling assertion failure stays red.
+GitHub can retry the failed jobs together when every failure qualifies or is
+the iPhone rollup. An unassigned job and an interrupted XCTest session are
+separate recovery cases. A repeated confirmed interruption of the same kind
+in the same job and workflow run requires investigation. The workflow checks
+the current PR head and attempt before requesting a retry and runs its code
+from the default branch.
 
 Documentation-only pushes to `main` run routing and named UI workers on Linux
 without Xcode or simulators. Unknown, mixed, empty or invalid push diffs run

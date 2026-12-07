@@ -1,4 +1,4 @@
-name: Retry unassigned CI runners
+name: Retry interrupted iPhone CI
 
 on:
   workflow_run:
@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   retry:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     concurrency:
@@ -25,7 +25,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Retry confirmed runner assignment failures
+      - name: Retry confirmed runner and XCTest interruptions
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/retry-ci-runner.py

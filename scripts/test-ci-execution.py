@@ -31,6 +31,25 @@ summary = load('summarize-ui-execution')
 
 
 class ExecutionTests(unittest.TestCase):
+    def test_driver_retry_requires_complete_coverage_and_only_known_xctest_failures(self):
+        names = ['Row/preview()', 'Row/ghost()']
+        failures = [
+            dict(testIdentifierString=names[0], failureText='Failed to synthesize event: Timed out while synthesizing event.'),
+            dict(testIdentifierString=names[1], failureText='Failed to terminate com.julesseguin.tsk:7474: Failed to terminate com.julesseguin.tsk:0'),
+        ]
+        result = dict(result='Failed', totalTestCount=2, failedTests=2, testFailures=failures)
+        bundle = dict(summary=result, tests=[dict(name=name, result='Failed') for name in names])
+        record = dict(bundles=[bundle], errors=[], coverage_errors=['Did not pass: ' + ', '.join(sorted(names))])
+        self.assertTrue(summary.only_driver_failures(record))
+        for message in ("Application 'com.julesseguin.tsk' does not have a process ID", 'XCTAssertTrue failed', ''):
+            failures[0]['failureText'] = message
+            self.assertEqual(summary.only_driver_failures(record), message.startswith('Application'))
+        failures[0]['failureText'] = "Application 'com.julesseguin.tsk' does not have a process ID"
+        self.assertFalse(summary.only_driver_failures(dict(record, coverage_errors=record['coverage_errors'] + ['Missing: Row/edit'])))
+        self.assertFalse(summary.only_driver_failures(dict(record, errors=['incomplete result'])))
+        failures.pop()
+        self.assertFalse(summary.only_driver_failures(record))
+
     def test_worker_launches_retained_selections_without_a_sync_fixture(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
