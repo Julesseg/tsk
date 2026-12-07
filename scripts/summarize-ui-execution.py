@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import datetime
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,30 @@ def coverage_errors(expected, methods):
         if names:
             problems.append(label + ': ' + ', '.join(sorted(names)))
     return problems
+
+
+def only_driver_failures(record):
+    if record['errors'] or len(record['bundles']) != 1:
+        return False
+    bundle = record['bundles'][0]
+    summary = bundle['summary']
+    tests = bundle['tests']
+    failed = sorted(test['name'] for test in tests if test['result'] == 'Failed')
+    if (not failed or record['coverage_errors'] != ['Did not pass: ' + ', '.join(failed)]
+            or summary.get('result') != 'Failed' or summary.get('totalTestCount') != len(tests)
+            or summary.get('failedTests') != len(failed)):
+        return False
+    failures = summary.get('testFailures', [])
+    if sorted(issue['testIdentifierString'] for issue in failures) != failed:
+        return False
+    for issue in failures:
+        message = issue['failureText']
+        if message in ("Application 'com.julesseguin.tsk' does not have a process ID",
+                       'Failed to synthesize event: Timed out while synthesizing event.'):
+            continue
+        if not re.fullmatch(r'Failed to terminate com\.julesseguin\.tsk:[0-9]+: Failed to terminate com\.julesseguin\.tsk:0', message):
+            return False
+    return True
 
 
 def failure_timing(receipts):
@@ -103,6 +128,8 @@ def main():
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             summary.write('\n'.join(rows) + '\n')
     if record['coverage_errors']:
+        if only_driver_failures(record):
+            print('::notice title=XCTest driver::All failed cases reported an XCTest driver interruption.')
         raise SystemExit(1)
 
 
