@@ -43,11 +43,10 @@ public struct TaskSeriesTransitionPreview: Sendable {
 }
 
 extension TaskManager {
-    public func currentSeriesUpcomingDates(from occurrenceID: UUID, generatorTimeZone: String) async throws -> [Date] {
+    public func currentSeriesUpcomingDates(from taskID: UUID, generatorTimeZone: String) async throws -> [Date] {
         let instant = now()
         let snapshot = try await replica.tasks()
-        guard let occurrence = snapshot.first(where: { $0.id == occurrenceID }) else { throw TaskManagementError.taskNotFound(occurrenceID) }
-        let (template, _) = try occurrencePosition(occurrence, in: snapshot)
+        let template = try frequencyTemplate(from: taskID, in: snapshot)
         let series = try TaskSeriesRecords(records: snapshot, id: template.id, cutoff: instant)
         let (dates, until) = try seriesHorizon(series, cutoff: instant, timeZone: generatorTimeZone)
         let schedule = try TaskRecurrenceSchedule(rule: template.attributes["recur"] ?? "", timeZone: generatorTimeZone)
@@ -57,13 +56,12 @@ extension TaskManager {
         return Array((series.affected.compactMap(\.deadline) + projected).sorted().prefix(4))
     }
 
-    public func previewSeriesFrequency(from occurrenceID: UUID, recurrence: String, generatorTimeZone: String) async throws -> TaskSeriesTransitionPreview {
+    public func previewSeriesFrequency(from taskID: UUID, recurrence: String, generatorTimeZone: String) async throws -> TaskSeriesTransitionPreview {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
         let instant = now()
         let snapshot = try await replica.tasks().sorted { $0.id.uuidString < $1.id.uuidString }
-        guard let occurrence = snapshot.first(where: { $0.id == occurrenceID }) else { throw TaskManagementError.taskNotFound(occurrenceID) }
-        let (template, _) = try occurrencePosition(occurrence, in: snapshot)
+        let template = try frequencyTemplate(from: taskID, in: snapshot)
         let series = try TaskSeriesRecords(records: snapshot, id: template.id, cutoff: instant)
         let rule = try TaskRecurrenceRule(recurrence)
         guard rule.rawValue != template.attributes["recur"] else { throw TaskSeriesTransitionError.unchangedFrequency }
@@ -81,6 +79,12 @@ extension TaskManager {
         }
         let draft = TaskSeriesTransitionDraft(effectiveDate: instant, firstDue: dates[position], recurrence: rule.rawValue, generatorTimeZone: generatorTimeZone, until: until)
         return try makeSeriesTransition(series, affected: affected, draft: draft, instant: instant, snapshot: snapshot, validThrough: dates[position])
+    }
+
+    private func frequencyTemplate(from id: UUID, in records: [TaskRecord]) throws -> TaskRecord {
+        guard let task = records.first(where: { $0.id == id }) else { throw TaskManagementError.taskNotFound(id) }
+        if task.status == "recurring", !task.isOccurrence { return task }
+        return try occurrencePosition(task, in: records).0
     }
 
     public func previewSeriesTransition(id: UUID, draft: TaskSeriesTransitionDraft) async throws -> TaskSeriesTransitionPreview {

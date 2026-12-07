@@ -3,9 +3,9 @@ import CoreGraphics
 import Testing
 
 @Suite struct TaskRowControlIdentityProof {
-    @Test func exactTaskAndUpcomingAppearancesRetainTheirFullUUIDAndContext() {
+    @Test func exactTaskAppearancesRetainTheirFullUUIDAndContext() {
         let id = "A0000000-0000-0000-0000-000000000001"
-        for prefix in ["task-", "upcoming-planned-1792144800-", "upcoming-deadline-1792144800-", "upcoming-planned--123-"] {
+        for prefix in ["task-", "ghost-0-", "ghost-35-", "upcoming-planned-1792144800-", "upcoming-deadline-1792144800-", "upcoming-planned--123-"] {
             #expect(TaskRowControlIdentity(prefix + id)?.rawValue == prefix + id)
         }
         #expect(TaskRowControlIdentity("upcoming-planned-1792144800-" + id) != TaskRowControlIdentity("upcoming-deadline-1792144800-" + id))
@@ -13,7 +13,7 @@ import Testing
 
     @Test func partialUUIDsOtherControlsAndMalformedAppearanceIdentitiesCannotBindARow() {
         let id = "A0000000-0000-0000-0000-000000000001"
-        for value in [id, "task-" + id.dropLast(), "complete-task-row-" + id, "task-row-information", "upcoming-planned-unknown-" + id, "upcoming-other-1792144800-" + id, "prefix-task-" + id] {
+        for value in [id, "task-" + id.dropLast(), "ghost--1-" + id, "ghost-1-" + id + "-repeat-icon", "complete-task-row-" + id, "task-row-information", "upcoming-planned-unknown-" + id, "upcoming-other-1792144800-" + id, "prefix-task-" + id] {
             #expect(TaskRowControlIdentity(value) == nil)
         }
     }

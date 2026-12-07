@@ -26,6 +26,7 @@ struct TaskListView: View {
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
         let extendsBehindHomeIndicator = store.isDayPage && store.rowEditing == nil
+        let plannerPage = TaskPlannerDay(tasks: store.visibleTasks, ghostOccurrences: store.visibleGhostOccurrences)
         Group {
             if store.isDayPage {
                 VStack(spacing: 0) {
@@ -34,13 +35,11 @@ struct TaskListView: View {
                             TodayCalendarSection(snapshot: dayCalendarSnapshot, hours: calendar.preferences.hours, acceptsTaskDrops: true)
                             Section {
                                 captureRow
-                                if let error = store.error, store.visibleTasks.isEmpty, store.captureTask == nil { Text(error); Button("Retry tasks") { Task { await store.reload() } } }
-                                else if store.awaitingDaySnapshot != store.displayedDay && store.visibleTasks.isEmpty && store.captureTask == nil {
+                                if let error = store.error, plannerPage.tasks.isEmpty, plannerPage.ghostOccurrences.isEmpty, store.captureTask == nil { Text(error); Button("Retry tasks") { Task { await store.reload() } } }
+                                else if store.awaitingDaySnapshot != store.displayedDay && plannerPage.tasks.isEmpty && plannerPage.ghostOccurrences.isEmpty && store.captureTask == nil {
                                     TaskDayEmptyRow().taskDayRowInsets()
                                 }
-                                ForEach(store.visibleTasks) { task in
-                                    TaskListRow(task: task, store: store).id(task.id)
-                                }
+                                TaskPlannerRows(page: plannerPage, store: store, day: store.displayedDay)
                             }
                             .listSectionSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -177,7 +176,7 @@ struct TaskListView: View {
         }
         guard editorIsClipped(in: viewport, keyboardInset: keyboardInset) else { return }
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
-            if editing.isCapture { proxy.scrollTo(editing.rowID, anchor: .top) }
+            if editing.isCapture || editing.draft.ghost != nil { proxy.scrollTo(editing.rowID, anchor: .top) }
             else { proxy.scrollTo(editing.draft.original.id, anchor: .top) }
         }
     }
@@ -196,6 +195,26 @@ struct TaskDayEmptyRow: View {
         Text("Nothing planned for this day")
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct TaskPlannerRows: View {
+    let page: TaskPlannerDay
+    let store: TaskStore
+    let day: Date
+    var preview = false
+
+    var body: some View {
+        ForEach(page.rows(on: day)) { row in
+            switch row {
+            case .task(let task):
+                TaskListRow(task: task, store: store, previewDay: preview ? day : nil).id(task.id)
+            case .ghost(let ghost):
+                let identifier = "ghost-\(ghost.id.position)-\(ghost.id.templateID.uuidString)"
+                TaskListRow(task: ghost.task, store: store, rowIdentifier: identifier, previewDay: preview ? day : nil, ghost: ghost)
+                    .id(identifier)
+            }
+        }
     }
 }
 
@@ -233,9 +252,10 @@ struct TaskListRow: View {
     let store: TaskStore
     var rowIdentifier: String?
     var previewDay: Date?
+    var ghost: TaskGhostOccurrence?
     var body: some View {
         TaskListRowContent(task: task, store: store, rowIdentifier: rowIdentifier,
-                           previewDay: previewDay, selected: store.selectedTaskIDs.contains(task.id))
+                           previewDay: previewDay, ghost: ghost, selected: store.selectedTaskIDs.contains(task.id))
     }
 }
 
@@ -244,6 +264,7 @@ private struct TaskListRowContent: View {
     let store: TaskStore
     let rowIdentifier: String?
     let previewDay: Date?
+    let ghost: TaskGhostOccurrence?
     let selected: Bool
     private var isPreview: Bool { previewDay != nil }
     private var day: Date? { previewDay ?? (store.isDayPage ? store.displayedDay : nil) }
@@ -263,7 +284,7 @@ private struct TaskListRowContent: View {
     private var expanded: Bool { editing?.isExpanded == true }
     private var displayedTask: TaskRecord { editing?.savedTask ?? task }
     private var hasProject: Bool { !displayedTask.project.isEmpty }
-    private var phase: TaskCompletionFeedback.Phase? { isPreview ? nil : store.completionFeedback.phase(for: task.id, context: store.completionContext) }
+    private var phase: TaskCompletionFeedback.Phase? { isPreview || ghost != nil ? nil : store.completionFeedback.phase(for: task.id, context: store.completionContext) }
     private var checked: Bool { displayedTask.status == "completed" || phase == .checked || phase == .covering || phase == .collapsing }
     private var visibility: CGFloat { phase == .covering || phase == .collapsing ? 0 : 1 }
 
@@ -292,7 +313,7 @@ private struct TaskListRowContent: View {
             }
         }
         .background {
-            if !isPreview {
+            if !isPreview && ghost == nil {
                 GeometryReader { geometry in
                     let frame = geometry.frame(in: .global)
                     Color.clear.preference(key: TaskSelectionRowsKey.self,
@@ -306,7 +327,7 @@ private struct TaskListRowContent: View {
         .padding(.horizontal, 12)
         .modifier(TaskRowSpacing(editing: editing))
         .modifier(TaskSelectionRowFeedback(selected: selected))
-        .opacity((checked ? 0.55 : 1) * (store.isTaskDragLifted && store.taskDrag?.ids.contains(task.id) == true ? 0 : 1))
+        .opacity((checked ? 0.55 : ghost != nil ? 0.72 : 1) * (store.isTaskDragLifted && store.taskDrag?.ids.contains(task.id) == true ? 0 : 1))
         .onChange(of: expanded) { _, expanded in
             if !expanded { titleFocused = false }
             else if editing?.isCapture == true { titleFocused = true }
@@ -375,7 +396,14 @@ private struct TaskListRowContent: View {
                     .accessibilityHint(task.canComplete ? (selected ? "Deselect task" : "Select task") : "")
                     .accessibilityAction { if task.canComplete { store.toggleSelection(task.id) } }
             }
-            if task.canComplete {
+            if ghost != nil {
+                Image(systemName: "repeat")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: TaskSelectionRow.completionControlWidth, height: leadingControlHeight)
+                    .accessibilityLabel("Future occurrence")
+                    .accessibilityIdentifier(identity + "-repeat-icon")
+            } else if task.canComplete {
                 Button {
                     if store.isSelectingTasks { store.toggleSelection(task.id); return }
                     guard store.rowEditing == nil, !store.isSaving else { return }
@@ -438,7 +466,7 @@ private struct TaskListRowContent: View {
                             }
                             .textFieldStyle(.plain)
                             .focused($titleFocused)
-                            .disabled(!expanded || (!editing.isCapture && editing.isSaving) || !task.canEdit)
+                            .disabled(!expanded || (!editing.isCapture && editing.isSaving) || !editing.draft.canEdit)
                         } else {
                             collapsedTitle
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -453,7 +481,9 @@ private struct TaskListRowContent: View {
                     .alignmentGuide(.taskTitleBottom) { $0.height }
                     .accessibilityLabel("Task title")
                     .accessibilityIdentifier(expanded ? "task-description" : "task-row-title-" + task.id.uuidString)
-                    .accessibilityAction(named: "Select") { store.toggleSelection(task.id) }
+                    .accessibilityActions {
+                        if ghost == nil { Button("Select") { store.toggleSelection(task.id) } }
+                    }
                     .accessibilityHidden(!expanded)
                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     deadline
@@ -490,10 +520,11 @@ private struct TaskListRowContent: View {
                         else { expand() }
                     } label: { Color.clear.contentShape(Rectangle()) }
                         .buttonStyle(TaskRowTapButtonStyle())
-                        .disabled(phase != nil || editing != nil)
+                        .disabled(phase != nil || editing != nil || (ghost != nil && store.isSelectingTasks))
                         .accessibilityLabel { _ in
                             VStack {
                                 Text(task.description)
+                                if ghost != nil { Text("Future occurrence") }
                                 if task.hasAnnotations { Text("Has annotations") }
                                 if !task.project.isEmpty { Text(task.project) }
                                 TaskPlanningCaption(task: task, today: store.currentDate)
@@ -501,9 +532,11 @@ private struct TaskListRowContent: View {
                             .accessibilityElement(children: .combine)
                         }
                         .accessibilityIdentifier(identity)
-                        .accessibilityHint(store.isSelectingTasks ? "Toggle selection" : task.canComplete ? (store.taskDragContext != nil ? "Tap to edit; drag the title to reorder; touch the scheduled time to select" : "Tap to edit title and attributes; touch the scheduled time to select") : task.canEdit ? "Expand to edit title and attributes" : "Expand task")
-                        .accessibilityAction(named: task.canEdit ? "Edit title and attributes" : "Expand task", expand)
-                        .accessibilityAction(named: "Select") { store.toggleSelection(task.id) }
+                        .accessibilityHint(ghost != nil ? "Expand to edit the recurring template" : store.isSelectingTasks ? "Toggle selection" : task.canComplete ? (store.taskDragContext != nil ? "Tap to edit; drag the title to reorder; touch the scheduled time to select" : "Tap to edit title and attributes; touch the scheduled time to select") : task.canEdit ? "Expand to edit title and attributes" : "Expand task")
+                        .accessibilityAction(named: ghost != nil || task.canEdit ? "Edit title and attributes" : "Expand task", expand)
+                        .accessibilityActions {
+                            if ghost == nil { Button("Select") { store.toggleSelection(task.id) } }
+                        }
                 }
             }
         }
@@ -517,7 +550,7 @@ private struct TaskListRowContent: View {
     }
 
     private var scheduledLabel: some View {
-        TaskPlannerLeadingDate(task: planningTask, day: day, today: store.currentDate)
+        TaskPlannerLeadingDate(task: planningTask, day: ghost != nil && expanded ? nil : day, today: store.currentDate)
     }
 
     @ViewBuilder private var deadline: some View {
@@ -533,7 +566,7 @@ private struct TaskListRowContent: View {
 
     private var deadlineLabel: some View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
-            TaskPlanningCaption(task: planningTask, today: store.currentDate, showsEmptyFlag: editing != nil)
+            TaskPlanningCaption(task: planningTask, today: store.currentDate, showsEmptyFlag: editing != nil, showsActualDate: ghost != nil && expanded)
         }
     }
 
@@ -546,7 +579,7 @@ private struct TaskListRowContent: View {
     }
 
     private func expand() {
-        store.expandRow(task, rowID: identity)
+        store.expandRow(task, rowID: identity, ghost: ghost)
     }
 
 }

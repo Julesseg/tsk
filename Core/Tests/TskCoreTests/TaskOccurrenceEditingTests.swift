@@ -15,7 +15,8 @@ import Testing
     let manager = TaskManager(replica: replica, now: { Date(timeIntervalSince1970: 120000) })
     let current = try await manager.currentSeriesUpcomingDates(from: history.id, generatorTimeZone: "UTC")
     #expect(current.map(\.timeIntervalSince1970) == [173800, 346600, 433000, 519400])
-    for selected in [first, history, later] {
+    #expect(try await manager.currentSeriesUpcomingDates(from: template.id, generatorTimeZone: "UTC") == current)
+    for selected in [first, history, later, template] {
         let preview = try await manager.previewSeriesFrequency(from: selected.id, recurrence: "weekly", generatorTimeZone: "UTC")
         #expect(preview.affected.map(\.id) == [next.id, later.id])
         #expect(preview.successor.attributes["due"] == "173800")

@@ -71,6 +71,6 @@ public extension TaskManager {
         defer { endMutation(lease) }
         let task = try await task(id: id)
         guard task.status != "deleted" else { throw TaskActionError.invalidInput("This task was deleted and cannot be modified.") }
-        return try await updateTask(id: id, changes: input.validatedChanges(for: task))
+        return try await updateTask(task, changes: input.validatedChanges(for: task))
     }
 }

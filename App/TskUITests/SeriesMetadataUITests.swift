@@ -135,6 +135,79 @@ final class SeriesMetadataUITests: XCTestCase {
         XCTAssertEqual(app.buttons["row-repeat"].value as? String, "2weeks")
     }
 
+    func testPlannerGhostEditsTemplateAndUsesTheSeriesFrequencyControl() throws {
+        let app = taskTestApplication()
+        let template = "A0000000-0000-0000-0000-000000000001"
+        let child = "A0000000-0000-0000-0000-000000000002"
+        let neighbor = "A0000000-0000-0000-0000-000000000003"
+        let clock = Date(timeIntervalSince1970: 1796637600)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: clock)
+        func day(_ offset: Int) throws -> Date { try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: today)) }
+        func raw(_ date: Date) -> String { String(Int(date.timeIntervalSince1970)) }
+        let scheduled = try day(1)
+        let due = try day(2).addingTimeInterval(43200)
+        let ghostDay = try day(8)
+        let ghostDue = due.addingTimeInterval(604800)
+        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        app.launchEnvironment["TSK_TEST_NOW"] = raw(clock)
+        app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
+        try seedTaskRecords([
+            template: ["status": "recurring", "description": "Water plants", "due": raw(due), "scheduled": raw(scheduled), "recur": "weekly", "mask": "-"],
+            child: ["status": "pending", "description": "Water plants", "due": raw(due), "scheduled": raw(scheduled), "parent": template, "imask": "0"],
+            neighbor: ["status": "pending", "description": "Check the mail", "scheduled": raw(ghostDay)]
+        ], in: app)
+        app.launch()
+        assertTodayTaskList(app)
+
+        func browse(_ date: Date) {
+            tapTaskControl(app.buttons["planner-date-pill"], app: app)
+            tapTaskControl(app.buttons["planner-date-" + raw(date)], app: app)
+            assertPlannerDay(raw(date), app: app)
+        }
+
+        browse(ghostDay)
+        let ghostID = "ghost-1-" + template
+        let ghost = app.buttons[ghostID]
+        XCTAssertTrue(ghost.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)[ghostID + "-repeat-icon"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["complete-task-row-" + template].exists)
+        capture("Planner ghost collapsed", app: app)
+        expandTaskRow(ghost, app: app)
+        XCTAssertEqual(app.buttons["row-scheduled"].value as? String, ghostDay.formatted(date: .abbreviated, time: .omitted))
+        XCTAssertEqual(app.buttons["row-deadline"].value as? String, ghostDue.formatted(date: .abbreviated, time: .shortened))
+        let repeatControl = app.buttons["row-repeat"]
+        XCTAssertEqual(repeatControl.value as? String, "weekly")
+        capture("Planner ghost expanded", app: app)
+        let priority = app.buttons["row-priority"]
+        tapTaskControl(priority, app: app)
+        closeTaskRow(app)
+        XCTAssertTrue(ghost.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.alerts["Save occurrence edits"].exists)
+        expandTaskRow(ghost, app: app)
+        XCTAssertEqual(priority.value as? String, "Low")
+
+        tapTaskControl(repeatControl, app: app)
+        tapTaskControl(app.buttons["row-repeat-choice-daily"], app: app)
+        let confirm = app.buttons["save-series-transition"]
+        let preview = app.staticTexts["row-repeat-upcoming"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        capture("Planner ghost frequency", app: app)
+        tapTaskControl(confirm, app: app)
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        let dailyGhost = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ghost-7-")).firstMatch
+        XCTAssertTrue(dailyGhost.waitForExistence(timeout: 10))
+        expandTaskRow(dailyGhost, app: app)
+        XCTAssertEqual(repeatControl.value as? String, "daily")
+        XCTAssertEqual(priority.value as? String, "Low")
+        closeTaskRow(app)
+        XCTAssertTrue(dailyGhost.waitForExistence(timeout: 10))
+        browse(scheduled)
+        expandOccurrence(child, app: app)
+        XCTAssertEqual(repeatControl.value as? String, "daily")
+        XCTAssertEqual(priority.value as? String, "None")
+    }
+
     private func launchSeries(animations: Bool = false) throws -> XCUIApplication {
         let path = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "TaskwarriorRecurringFixture", withExtension: "json"))
         let app = taskTestApplication()

@@ -141,7 +141,14 @@ public actor TaskManager {
 
     public func dayPageSnapshot(on day: Date) async throws -> TaskViewSnapshot {
         let records = try await tasks()
-        return TaskViewSnapshot(tasks: dayPage(on: day, in: records), allTasks: records, projects: TaskProjectSelection.names(in: records))
+        let page = plannerDay(on: day, in: records)
+        return TaskViewSnapshot(tasks: page.tasks, allTasks: records, projects: TaskProjectSelection.names(in: records),
+                                ghostOccurrences: page.ghostOccurrences)
+    }
+
+    public func plannerDay(on day: Date, in records: [TaskRecord]) -> TaskPlannerDay {
+        TaskPlannerDay(tasks: dayPage(on: day, in: records),
+                       ghostOccurrences: TaskGhostOccurrence.project(on: day, at: now(), calendar: calendar, records: records))
     }
 
     public func upcomingDays() async throws -> [UpcomingDay] {
@@ -191,12 +198,12 @@ public actor TaskManager {
     public func update(id: UUID, changes: TaskAttributePatch) async throws -> TaskRecord {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
-        return try await updateTask(id: id, changes: changes)
+        return try await updateTask(task(id: id), changes: changes)
     }
 
-    func updateTask(id: UUID, changes: TaskAttributePatch, annotationChanges: TaskAttributePatch = [:]) async throws -> TaskRecord {
-        let task = try await self.task(id: id)
-        guard task.canEdit else { throw TaskManagementError.unsupportedTaskKind }
+    func updateTask(_ task: TaskRecord, changes: TaskAttributePatch, annotationChanges: TaskAttributePatch = [:], editingTemplate: Bool = false) async throws -> TaskRecord {
+        let id = task.id
+        guard task.canEdit || (editingTemplate && task.status == "recurring" && !task.isOccurrence) else { throw TaskManagementError.unsupportedTaskKind }
         let reserved = Set(["uuid", "id", "status", "entry", "modified", "start", "end", "recur", "rtype", "template", "last", "parent", "mask", "imask", "tags", "depends"])
         if let key = changes.keys.sorted().first(where: { reserved.contains($0) || $0.utf8.starts(with: "dep_".utf8) || $0.utf8.starts(with: "annotation_".utf8) }) {
             throw TaskManagementError.reservedAttribute(key)
@@ -218,7 +225,7 @@ public actor TaskManager {
         if patch[TaskDateField.scheduled.attribute] != nil, task.attributes[TaskScheduledDate.rolloverAttribute] != nil {
             patch.updateValue(nil, forKey: TaskScheduledDate.rolloverAttribute)
         }
-        try validateScheduledChange(patch, original: task.attributes, at: now())
+        if !editingTemplate { try validateScheduledChange(patch, original: task.attributes, at: now()) }
         for (key, value) in annotationChanges { patch.updateValue(value, forKey: key) }
         patch["modified"] = String(Int(now().timeIntervalSince1970))
         var edited = task
@@ -235,7 +242,15 @@ public actor TaskManager {
             patch[TaskManualOrder.plannerAttribute] = TaskManualOrder.value(group: group, rank: 0)
         }
         if task.isOccurrence { return try await saveOccurrence(task, changes: patch) }
-        let saved = try await replica.update(id: id, changes: patch)
+        let saved: TaskRecord
+        if editingTemplate {
+            guard let atomic = replica as? any TaskAtomicMutatingReplica else { throw TaskManagementError.storage("This adapter cannot edit recurring templates atomically.") }
+            let updated = try await atomic.updateAtomically([TaskAtomicUpdate(id: id, expected: task.attributes, changes: patch)])
+            guard let template = updated.first(where: { $0.id == id }) else { throw TaskManagementError.taskNotFound(id) }
+            saved = template
+        } else {
+            saved = try await replica.update(id: id, changes: patch)
+        }
         await localChangeWasCommitted(tasks: [saved])
         return saved
     }

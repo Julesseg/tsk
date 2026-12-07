@@ -28,14 +28,36 @@ struct TaskRecurrenceSchedule {
     let rule: TaskRecurrenceRule
     let zone: TimeZone
     let calendar: Calendar
+    let fixedSeconds: Double?
+    private let projecting: Bool
 
-    init(rule: String, timeZone: String) throws {
+    init(rule: String, timeZone: String, projecting: Bool = false) throws {
         self.rule = try TaskRecurrenceRule(rule)
         guard let zone = TimeZone(identifier: timeZone) else { throw TaskSeriesTransitionError.invalidTimeZone }
         self.zone = zone
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         self.calendar = calendar
+        self.projecting = projecting
+        let raw = self.rule.rawValue
+        if ["monthly", "quarterly", "semiannual", "bimonthly", "yearly", "annual", "P1Y",
+            "biannual", "biyearly", "P2Y", "weekdays"].contains(raw)
+            || TaskwarriorDuration.captures(#"^(?:[0-9]+[mq]|P[0-9]+M)$"#, raw) != nil {
+            fixedSeconds = nil
+        } else {
+            fixedSeconds = TaskwarriorDuration(raw, allowRawSeconds: false).map { Double($0.seconds) }
+        }
+    }
+
+    func projectedDate(first: Date, position: Int) throws -> Date {
+        if let fixedSeconds {
+            let date = first.addingTimeInterval(Double(position) * fixedSeconds)
+            guard Self.valid(date) else { throw TaskSeriesTransitionError.invalidDate }
+            return date
+        }
+        var date = first
+        for _ in 0..<position { date = try next(date) }
+        return date
     }
 
     func dates(first: Date, count: Int) throws -> [Date] {
@@ -56,6 +78,11 @@ struct TaskRecurrenceSchedule {
     }
 
     func next(_ current: Date) throws -> Date {
+        if let fixedSeconds {
+            let next = current.addingTimeInterval(fixedSeconds)
+            guard Self.valid(next), next > current else { throw TaskSeriesTransitionError.invalidDate }
+            return next
+        }
         let raw = rule.rawValue
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: current)
         let year = components.year!, month = components.month!, day = components.day!
@@ -78,12 +105,8 @@ struct TaskRecurrenceSchedule {
             let leapDay = month == 2 && day == 29
             return try wallDate(year: year + years, month: leapDay && years == 2 ? 3 : month, day: leapDay ? (years == 2 ? 1 : 28) : day, hour: components.hour!, minute: components.minute!, second: components.second!)
         }
-        let seconds: Int64
-        if raw == "weekdays" {
-            let weekday = calendar.component(.weekday, from: current)
-            seconds = Int64(weekday == 6 ? 3 : weekday == 7 ? 2 : 1) * 86400
-        } else { seconds = TaskwarriorDuration(raw, allowRawSeconds: false)!.seconds }
-        let next = current.addingTimeInterval(Double(seconds))
+        let weekday = calendar.component(.weekday, from: current)
+        let next = current.addingTimeInterval(Double(weekday == 6 ? 3 : weekday == 7 ? 2 : 1) * 86400)
         guard Self.valid(next), next > current else { throw TaskSeriesTransitionError.invalidDate }
         return next
     }
@@ -92,14 +115,15 @@ struct TaskRecurrenceSchedule {
         guard (1970...9999).contains(year) else { throw TaskSeriesTransitionError.invalidDate }
         let wanted = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
         let fields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute, .second]
-        guard let date = calendar.date(from: wanted), calendar.dateComponents(fields, from: date) == wanted else { throw TaskSeriesTransitionError.ambiguousCalendarDate }
+        guard let date = calendar.date(from: wanted), Self.valid(date) else { throw TaskSeriesTransitionError.invalidDate }
+        if projecting { return date }
+        guard calendar.dateComponents(fields, from: date) == wanted else { throw TaskSeriesTransitionError.ambiguousCalendarDate }
         let offset = zone.secondsFromGMT(for: date)
         let alternatives = [-15552000.0, -172800, 172800, 15552000].map { zone.secondsFromGMT(for: date.addingTimeInterval($0)) }
         for alternative in Set(alternatives) where alternative != offset {
             let candidate = date.addingTimeInterval(Double(offset - alternative))
             if calendar.dateComponents(fields, from: candidate) == wanted { throw TaskSeriesTransitionError.ambiguousCalendarDate }
         }
-        guard Self.valid(date) else { throw TaskSeriesTransitionError.invalidDate }
         return date
     }
 

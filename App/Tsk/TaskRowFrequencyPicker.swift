@@ -2,6 +2,7 @@ import SwiftUI
 import TskCore
 
 struct TaskRowFrequencyPicker: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let presets = ["daily", "weekdays", "weekly", "monthly", "yearly"]
     let store: TaskStore
     let editing: TaskRowEditing
@@ -24,6 +25,11 @@ struct TaskRowFrequencyPicker: View {
 
     private var rule: TaskRecurrenceRule? { try? TaskRecurrenceRule(choice ?? custom) }
 
+    private var hasPendingGhostEdits: Bool {
+        guard editing.draft.ghost != nil else { return false }
+        return (try? editing.draft.hasChanges) != false
+    }
+
     var body: some View {
         let selection = rule?.rawValue
         let current = result.flatMap { $0.rule == selection ? $0 : nil }
@@ -40,7 +46,7 @@ struct TaskRowFrequencyPicker: View {
                         .padding(6)
                         .contentShape(Rectangle())
                 }
-                .disabled(current?.transition == nil)
+                .disabled(current?.transition == nil || hasPendingGhostEdits)
                 .accessibilityLabel("Apply frequency")
                 .accessibilityIdentifier("save-series-transition")
             }
@@ -70,6 +76,10 @@ struct TaskRowFrequencyPicker: View {
             if let error {
                 Text(error).font(.footnote).foregroundStyle(.red)
                     .accessibilityIdentifier("transition-error")
+            }
+            if hasPendingGhostEdits {
+                Text("Save the other template edits before changing frequency.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(16)
@@ -149,6 +159,9 @@ struct TaskRowFrequencyPicker: View {
                 editing.draft.rebase(onto: occurrence)
             }
             editing.parameter = nil
+            if editing.draft.ghost != nil, store.rowEditing === editing {
+                await editing.collapse(in: store, reduceMotion: reduceMotion)
+            }
         }
     }
 }

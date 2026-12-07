@@ -14,6 +14,7 @@ public struct RecurringTaskDraft: Sendable {
 
 public enum TaskRecurrenceError: Error, Equatable, LocalizedError, Sendable {
     case invalidFirstDue
+    case unrepresentableProjectedDeadline
     case invalidRule(String)
     case reservedAttribute(String)
     case invalidDateAttribute(String)
@@ -21,6 +22,7 @@ public enum TaskRecurrenceError: Error, Equatable, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidFirstDue: "Choose a first due date after the start of 1970 that leaves room for the recurrence period."
+        case .unrepresentableProjectedDeadline: "This frequency cannot place the selected occurrence on that date. Choose a different deadline or edit the frequency."
         case .invalidRule: "Enter a positive Taskwarrior recurrence such as daily, weekly, monthly, or 2weeks. Calendar-month and quarter quantities must be whole numbers."
         case .invalidDateAttribute(let key): "The \(key) field must contain valid Unix seconds for external recurrence generation."
         case .reservedAttribute(let key): "The \(key) field is managed by recurring-template creation."
