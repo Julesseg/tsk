@@ -15,7 +15,10 @@ final class TaskStore {
     var taskDragProof = ""
     #endif
     var selectedWorkspaceView: WorkspaceView = .today
-    var allTasks: [TaskRecord] = []
+    private(set) var inboxCount = 0
+    var allTasks: [TaskRecord] = [] {
+        didSet { inboxCount = allTasks.count { TaskQuery.inbox.includes($0) } }
+    }
     var query: TaskQuery = .today
     private(set) var awaitingDaySnapshot: Date?
     var plannerDay: Date?
@@ -43,7 +46,10 @@ final class TaskStore {
 
     private var linkedTaskID: UUID?
     var projectSelection: TaskProjectSelection = .all
-    var availableProjects: [String] = []
+    private(set) var workspaceProjects: [ProjectTreeRow] = []
+    var availableProjects: [String] = [] {
+        didSet { workspaceProjects = ProjectTreeRow.activeProjects(availableProjects) }
+    }
     var error: String?
     private var taskActionPanels: Set<UUID> = []
     @ObservationIgnored private var taskActionCommit: (id: UUID, save: @MainActor () async -> Bool)?
@@ -82,7 +88,6 @@ final class TaskStore {
         captureConfirmation = nil
         selectWorkspaceView(destination.view.workspace)
         query = destination.view.query
-        if case .project(let name) = destination.view { projectSelection = .project(name) }
         navigationTitle = destination.title
         tasks = destination.snapshot.listTasks
         allTasks = destination.snapshot.allTasks
@@ -285,9 +290,11 @@ final class TaskStore {
         endTaskSelection()
         selectedWorkspaceView = view
         plannerDay = nil
-        projectSelection = .all
+        switch view {
+        case .project(let path): projectSelection = path.map { .project($0.rawValue) } ?? .unassigned
+        default: projectSelection = .all
+        }
         query = view.query
-
     }
 
     init() throws {

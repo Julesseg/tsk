@@ -159,11 +159,10 @@ struct ContentView: View {
         NavigationStack(path: $projectPath) {
             GeometryReader { _ in
                 List {
-                    projectLink("No project", selection: .unassigned)
-                    ForEach(store.availableProjects.map { UTF8String($0) }) { project in
-                        projectLink(project.rawValue, selection: .project(project.rawValue))
+                    TaskWorkspaceControls.projectChoices(store.workspaceProjects) { path in
+                        projectPath.append(path.map { TaskProjectSelection.project($0.rawValue) } ?? .unassigned)
                     }
-                    if store.availableProjects.isEmpty {
+                    if store.workspaceProjects.isEmpty {
                         Text("Add a project when creating or editing a task.")
                             .foregroundStyle(.secondary)
                     }
@@ -193,11 +192,6 @@ struct ContentView: View {
             if value.isEmpty { store.projectSelection = .all }
             if value.count < 2 { selectedTaskID = nil }
         }
-    }
-
-    private func projectLink(_ title: String, selection: TaskProjectSelection) -> some View {
-        NavigationLink(value: selection) { Label(title, systemImage: "folder") }
-            .accessibilityIdentifier("project-" + title)
     }
 
     @ViewBuilder private func taskDestination(_ id: UUID) -> some View {
@@ -372,6 +366,12 @@ struct ContentView: View {
                     Task { _ = await store.returnFromNavigation() }
                 }
                 .accessibilityIdentifier("back-from-task-action")
+            }
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Inbox", systemImage: "tray") { workspaceSelection.wrappedValue = .inbox }
+                    .badge(store.inboxCount)
+                    .accessibilityIdentifier("open-inbox")
             }
         }
         ToolbarItem(placement: .title) {

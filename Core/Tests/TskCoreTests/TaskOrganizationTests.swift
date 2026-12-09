@@ -83,3 +83,15 @@ import Testing
     #expect(Set(try await manager.tasks(query: .unfinished, project: .project("Work")).map(\.description)) == ["Project backlog", "Project scheduled"])
     #expect(try await manager.dayPage(on: Date(timeIntervalSince1970: 1792231200)).contains { $0.description == "Deadline orphan" })
 }
+
+@Test func workspaceProjectTreeGroupsPathsAndKeepsHistoricalProjectsSelectable() async throws {
+    let manager = TaskManager(replica: TestReplica())
+    for name in ["app.tsk.ios", "app-other", "app.tsk", "archive.old", "archive2", "app.tsk.history"] {
+        let task = try await manager.create(TaskDraft(description: name, attributes: ["project": name]))
+        if name == "app.tsk.history" { _ = try await manager.complete(id: task.id) }
+    }
+    let rows = ProjectTreeRow.activeProjects(try await manager.projects())
+    #expect(rows.map(\.path.rawValue) == ["app", "app.tsk", "app.tsk.history", "app.tsk.ios", "app-other", "archive2"])
+    #expect(rows.map(\.depth) == [0, 1, 2, 2, 0, 0])
+    #expect(rows.map(\.isProject) == [false, true, true, true, true, true])
+}

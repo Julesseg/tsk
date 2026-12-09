@@ -32,18 +32,16 @@ extension XCTestCase {
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: data, as: UTF8.self)
     }
 
-    @MainActor func openWorkspaceView(_ title: String, app: XCUIApplication, beforeSample: ((TimeInterval) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    @MainActor func openPlanner(app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let heading = app.staticTexts["workspace-title-text"]
-        if !(heading.exists && heading.label == title) {
-            if app.buttons["back-from-task-action"].exists {
-                tapTaskControl(app.buttons["back-from-task-action"], app: app, beforeSample: beforeSample, file: file, line: line)
-            }
-            if !(heading.exists && heading.label == title) {
-                tapTaskControl(app.buttons["workspace-menu"], app: app, beforeSample: beforeSample, file: file, line: line)
-                tapTaskControl(app.buttons[title == "Today" ? "Planner" : title], app: app, beforeSample: beforeSample, file: file, line: line)
-            }
+        if app.buttons["back-from-task-action"].exists {
+            tapTaskControl(app.buttons["back-from-task-action"], app: app, file: file, line: line)
         }
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in heading.exists && heading.label == title }, object: nil)
+        if !(heading.exists && heading.label == "Today") {
+            tapTaskControl(app.buttons["workspace-menu"], app: app, file: file, line: line)
+            tapTaskControl(app.buttons["Planner"], app: app, file: file, line: line)
+        }
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in heading.exists && heading.label == "Today" }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, file: file, line: line)
     }
 

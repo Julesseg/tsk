@@ -27,7 +27,7 @@ final class TaskScheduledUITests: XCTestCase {
         ], in: app)
         app.launch()
         XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 20))
-        openWorkspaceView("Today", app: app)
+        openPlanner(app: app)
         let moving = app.buttons["task-" + first]
         let partner = app.buttons["task-" + second]
         let neighbor = app.buttons["task-" + target]

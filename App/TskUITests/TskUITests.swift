@@ -4,6 +4,51 @@ import XCTest
 final class TskUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    func testWorkspaceToolbarsOpenInboxAndExactProjects() throws {
+        let app = taskTestApplication()
+        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
+        let orphan = UUID().uuidString
+        try seedTaskRecords([
+            orphan: ["description": "Deadline only", "status": "pending", "due": "2000000000"],
+            UUID().uuidString: ["description": "Parent task", "status": "pending", "project": "app.tsk"],
+            UUID().uuidString: ["description": "iOS task", "status": "pending", "project": "app.tsk.ios"],
+            UUID().uuidString: ["description": "Old task", "status": "completed", "project": "app.history"]
+        ], in: app)
+        app.launch()
+        assertTodayTaskList(app)
+        let inbox = app.buttons["open-inbox"]
+        let oneTask = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1 item"), object: inbox)
+        XCTAssertEqual(XCTWaiter.wait(for: [oneTask], timeout: 10), .completed)
+        tapTaskControl(inbox, app: app)
+        let deadline = taskRow(named: "Deadline only", app: app)
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5))
+        tapTaskControl(app.buttons["complete-task-row-" + orphan], app: app)
+        XCTAssertTrue(deadline.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(inbox.value as? String ?? "", "")
+
+        func projectButton(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", name)).element
+        }
+        let menu = app.buttons["workspace-menu"]
+        tapTaskControl(menu, app: app)
+        XCTAssertTrue(projectButton("history").waitForExistence(timeout: 5), app.debugDescription)
+        tapTaskControl(projectButton("ios"), app: app)
+        XCTAssertTrue(taskRow(named: "iOS task", app: app).waitForExistence(timeout: 5))
+        tapTaskControl(menu, app: app)
+        tapTaskControl(projectButton("tsk"), app: app)
+        XCTAssertTrue(taskRow(named: "Parent task", app: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(taskRow(named: "iOS task", app: app).exists)
+
+        XCUIDevice.shared.system.open(URL(string: "tsk://open-view?view=inbox")!)
+        let back = app.buttons["back-from-task-action"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        tapTaskControl(back, app: app)
+        XCTAssertTrue(taskRow(named: "Parent task", app: app).waitForExistence(timeout: 5))
+        openPlanner(app: app)
+        assertTodayTaskList(app)
+    }
+
     func testCaptureReturnSavesOneTaskForBrowsedDay() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
