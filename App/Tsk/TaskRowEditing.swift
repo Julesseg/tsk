@@ -9,6 +9,7 @@ final class TaskRowEditing {
     let rowID: String
     let context: TaskCompletionFeedback.Context
     private(set) var tasks: [TaskRecord]
+    let ghosts: [TaskGhostOccurrence]
     private(set) var referenceDate: Date
     var draft: TaskRowDraft
     var parameter: TaskRowParameter?
@@ -26,16 +27,17 @@ final class TaskRowEditing {
     var focusInset: CGFloat = 12
     @ObservationIgnored private var motion: TaskRowMotion?
 
-    init(task: TaskRecord, rowID: String, context: TaskCompletionFeedback.Context, tasks: [TaskRecord], now: Date) {
+    init(draft: TaskRowDraft, rowID: String, context: TaskCompletionFeedback.Context, tasks: [TaskRecord], ghosts: [TaskGhostOccurrence], now: Date) {
         isCapture = false
         self.rowID = rowID
         self.context = context
         self.tasks = tasks
+        self.ghosts = ghosts
         referenceDate = now
-        draft = TaskRowDraft(task: task)
+        self.draft = draft
     }
 
-    init(capturing draft: TaskRowDraft, context: TaskCompletionFeedback.Context, tasks: [TaskRecord], now: Date) {
+    init(capturing draft: TaskRowDraft, context: TaskCompletionFeedback.Context, tasks: [TaskRecord], ghosts: [TaskGhostOccurrence], now: Date) {
         isCapture = true
         isTextInputActive = true
         focusInset = 0
@@ -43,6 +45,7 @@ final class TaskRowEditing {
         rowID = "capture-" + draft.original.id.uuidString
         self.context = context
         self.tasks = tasks
+        self.ghosts = ghosts
         referenceDate = now
     }
 
@@ -87,6 +90,12 @@ final class TaskRowEditing {
         choice?.resume(returning: includingFollowingOccurrences)
     }
 
+    func collapse(in store: TaskStore, reduceMotion: Bool) async {
+        parameter = nil
+        await setExpanded(false, reduceMotion: reduceMotion)
+        if store.rowEditing === self { store.rowEditing = nil }
+    }
+
     func saveAndCollapse(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool = false) async -> Bool {
         await save(in: store, reduceMotion: reduceMotion, includingParameter: includingParameter, continueCapture: false)
     }
@@ -99,10 +108,8 @@ final class TaskRowEditing {
     private func save(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool, continueCapture: Bool) async -> Bool {
         guard store.rowEditing === self, !isSaving, !store.isSaving, isExpanded else { return false }
         if parameter != nil && !includingParameter { parameter = nil; return false }
-        if !isCapture && !draft.original.canEdit {
-            parameter = nil
-            await setExpanded(false, reduceMotion: reduceMotion)
-            store.rowEditing = nil
+        if (!isCapture && !draft.canEdit) || (draft.ghost != nil && (try? draft.hasChanges) == false) {
+            await collapse(in: store, reduceMotion: reduceMotion)
             return true
         }
         isSaving = true
@@ -110,8 +117,7 @@ final class TaskRowEditing {
         let submittedTitle = draft.taskDraft.description
         do {
             if isCapture, submittedTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                await setExpanded(false, reduceMotion: reduceMotion)
-                store.rowEditing = nil
+                await collapse(in: store, reduceMotion: reduceMotion)
                 return true
             }
             let saved: TaskRecord?
@@ -145,9 +151,8 @@ final class TaskRowEditing {
                 referenceDate = store.currentDate
                 error = nil
             } else {
-                savedTask = saved
-                await setExpanded(false, reduceMotion: reduceMotion)
-                store.rowEditing = nil
+                if draft.ghost == nil { savedTask = saved }
+                await collapse(in: store, reduceMotion: reduceMotion)
             }
             if isCapture, !store.tasks.contains(where: { $0.id == saved.id }) {
                 store.confirmCapture(saved)

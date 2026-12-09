@@ -424,7 +424,7 @@ private actor CaptureReplica: TaskReplica {
     await store.reload()
     #expect(store.visibleTasks.contains(where: { $0.id == today.id }))
     let cachedTasks = try await manager.dayPage(on: next)
-    store.browseDay(next, cachedTasks: cachedTasks)
+    store.browseDay(next, cachedPage: TaskPlannerDay(tasks: cachedTasks))
     #expect(store.displayedDay == next)
     #expect(store.visibleTasks.map(\.id) == [tomorrow.id])
     store.browseDay(day)
@@ -475,10 +475,10 @@ private actor CaptureReplica: TaskReplica {
     let distant = try #require(Calendar.current.date(byAdding: .day, value: 7, to: today))
     let task = try await store.manager.create(TaskDraft(description: "Today's task", attributes: ["scheduled": String(Int(today.timeIntervalSince1970))]))
     await store.reload()
-    store.browseDay(distant, cachedTasks: [])
+    store.browseDay(distant, cachedPage: TaskPlannerDay(tasks: []))
     var complete: (() -> Void)?
     let paging = TaskDayPaging { move, finish in move(); complete = finish }
-    paging.pages[today] = [task]
+    paging.pages[today] = TaskPlannerDay(tasks: [task])
     paging.navigate(to: today, store: store, reduceMotion: false)
     #expect(paging.preview == nil)
     #expect(complete == nil)
@@ -487,7 +487,7 @@ private actor CaptureReplica: TaskReplica {
     await paging.prepare(jump, store: store, source: PlannerCalendarSource())
     #expect(paging.preview?.day == today)
     #expect(paging.calendars[today]?.events.map(\.event.eventID) == ["meeting"])
-    #expect(paging.pages[today]?.map(\.id) == [task.id])
+    #expect(paging.pages[today]?.tasks.map(\.id) == [task.id])
     let finish = try #require(complete)
     finish()
     #expect(store.displayedDay == today)

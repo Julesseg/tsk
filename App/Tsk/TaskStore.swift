@@ -8,6 +8,7 @@ final class TaskStore {
     let manager: TaskManager
     let directory: URL
     var tasks: [TaskRecord] = []
+    private(set) var ghostOccurrences: [TaskGhostOccurrence] = []
     var taskDrag: TaskDragSession?
     var isTaskDragLifted = false
     #if DEBUG
@@ -21,13 +22,14 @@ final class TaskStore {
     var displayedDay: Date { Calendar.autoupdatingCurrent.startOfDay(for: plannerDay ?? currentDate) }
     var isDayPage: Bool { query == .today }
 
-    func browseDay(_ day: Date, cachedTasks: [TaskRecord]? = nil) {
+    func browseDay(_ day: Date, cachedPage: TaskPlannerDay? = nil) {
         guard taskDrag == nil, selectedTaskIDs.isEmpty, !isSelectionPressActive, rowEditing == nil, !isSaving else { return }
         if !isDayPage { selectWorkspaceView(.today) }
         let nextDay = Calendar.autoupdatingCurrent.startOfDay(for: day)
         if displayedDay != nextDay {
-            tasks = cachedTasks ?? []
-            awaitingDaySnapshot = cachedTasks == nil ? nextDay : nil
+            tasks = cachedPage?.tasks ?? []
+            ghostOccurrences = cachedPage?.ghostOccurrences ?? []
+            awaitingDaySnapshot = cachedPage == nil ? nextDay : nil
         }
         plannerDay = Calendar.autoupdatingCurrent.isDate(nextDay, inSameDayAs: currentDate) ? nil : nextDay
         captureConfirmation = nil
@@ -231,7 +233,7 @@ final class TaskStore {
         guard rowEditing == nil else { return }
         endTaskSelection()
         captureConfirmation = nil
-        rowEditing = TaskRowEditing(capturing: makeCaptureDraft(), context: completionContext, tasks: visibleTasks, now: currentDate)
+        rowEditing = TaskRowEditing(capturing: makeCaptureDraft(), context: completionContext, tasks: visibleTasks, ghosts: visibleGhostOccurrences, now: currentDate)
     }
 
     func makeCaptureDraft() -> TaskRowDraft {
@@ -260,9 +262,19 @@ final class TaskStore {
     }
     var currentViewTasks: [TaskRecord] { completionFeedback.visibleTasks(tasks, context: completionContext) }
 
-    func expandRow(_ task: TaskRecord, rowID: String? = nil) {
-        guard !isSelectionPressActive, !isSelectingTasks, rowEditing == nil, !isSaving, visibleTasks.contains(where: { $0.id == task.id }) else { return }
-        rowEditing = TaskRowEditing(task: task, rowID: rowID ?? "task-" + task.id.uuidString, context: completionContext, tasks: visibleTasks, now: currentDate)
+    var visibleGhostOccurrences: [TaskGhostOccurrence] {
+        guard isDayPage else { return [] }
+        if let rowEditing, rowEditing.context == completionContext { return rowEditing.ghosts }
+        return ghostOccurrences
+    }
+
+    func expandRow(_ task: TaskRecord, rowID: String? = nil, ghost: TaskGhostOccurrence? = nil) {
+        guard !isSelectionPressActive, !isSelectingTasks, rowEditing == nil, !isSaving,
+              ghost.map({ visibleGhostOccurrences.contains($0) }) ?? visibleTasks.contains(where: { $0.id == task.id })
+        else { return }
+        let draft = ghost.map { TaskRowDraft(ghost: $0) } ?? TaskRowDraft(task: task)
+        rowEditing = TaskRowEditing(draft: draft, rowID: rowID ?? "task-" + task.id.uuidString,
+                                   context: completionContext, tasks: visibleTasks, ghosts: visibleGhostOccurrences, now: currentDate)
     }
     private var reloadGeneration = 0
     var nextFilterEvaluation: Date?
@@ -344,6 +356,7 @@ final class TaskStore {
             else { snapshot = try await manager.viewSnapshot(query: requestedQuery, project: requestedProject) }
             guard generation == reloadGeneration, query == requestedQuery, projectSelection == requestedProject, (isDayPage ? displayedDay : nil) == requestedDay else { return }
             tasks = linkedTaskID.map { id in snapshot.listTasks.filter { $0.id == id } } ?? snapshot.listTasks
+            ghostOccurrences = snapshot.ghostOccurrences
             if isSelectingTasks, !isSelectionGestureActive {
                 selectedTaskIDs.formIntersection(tasks.lazy.filter(\.canComplete).map(\.id))
             }

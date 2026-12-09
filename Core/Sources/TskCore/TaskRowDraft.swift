@@ -18,6 +18,8 @@ public struct TaskRowDraft: Equatable, Sendable {
                                              TaskScheduledDate.deadlineAttribute, TaskScheduledDate.rolloverAttribute]
     public enum Plan: Sendable { case today, tomorrow, remove }
     public let original: TaskRecord
+    public private(set) var ghost: TaskGhostOccurrence?
+    public var canEdit: Bool { ghost != nil || original.canEdit }
     public var taskDraft: TaskDraft
     public var tagInput = ""
     public var noteInput = ""
@@ -25,6 +27,11 @@ public struct TaskRowDraft: Equatable, Sendable {
     public init(task: TaskRecord) {
         original = task
         taskDraft = TaskDraft(description: task.description, attributes: task.attributes)
+    }
+
+    public init(ghost: TaskGhostOccurrence) {
+        self.init(task: ghost.task)
+        self.ghost = ghost
     }
 
     public init(capturing query: TaskQuery, project: TaskProjectSelection = .all, now: Date, calendar: Calendar = .autoupdatingCurrent) {
@@ -78,7 +85,7 @@ public struct TaskRowDraft: Equatable, Sendable {
     }
 
     public func changes() throws -> TaskAttributePatch {
-        guard original.canEdit else { throw TaskManagementError.unsupportedTaskKind }
+        guard canEdit else { throw TaskManagementError.unsupportedTaskKind }
         let title = taskDraft.description.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw TaskManagementError.emptyDescription }
         var organization = self
@@ -99,6 +106,10 @@ public struct TaskRowDraft: Equatable, Sendable {
         }
     }
 
+    public var hasChanges: Bool {
+        get throws { try !changes().isEmpty || !annotationEdits.isEmpty || hasNewNote }
+    }
+
     public mutating func rebase(onto task: TaskRecord) {
         let edits = taskDraft.attributes.changes(comparedTo: original.attributes)
         var updated = TaskRowDraft(task: task)
@@ -110,7 +121,7 @@ public struct TaskRowDraft: Equatable, Sendable {
     }
 
     static func isScheduledAttribute(_ key: String) -> Bool {
-        key == "scheduled" || key == TaskScheduledDate.attribute
+        key == "scheduled" || key == TaskScheduledDate.attribute || key == TaskScheduledDate.rolloverAttribute
     }
 
     var hasNewNote: Bool { !noteInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -130,18 +141,21 @@ public extension TaskManager {
     func updateRow(_ draft: TaskRowDraft, includingFollowingOccurrences: Bool = false) async throws -> TaskRecord {
         let lease = try await beginMutation()
         defer { endMutation(lease) }
-        let changes = try draft.changes()
+        var changes = try draft.changes()
         let current = try await task(id: draft.original.id)
+        if let ghost = draft.ghost {
+            changes = try ghost.templateChanges(changes, draft: draft.taskDraft, current: current, calendar: calendar)
+        }
         var notes = draft.annotationEdits
         for reference in notes.keys {
             guard current.attributes[reference] != nil else { throw TaskManagementError.annotationNotFound(reference) }
         }
-        if includingFollowingOccurrences, try draft.hasSeriesChanges {
+        if draft.ghost == nil, includingFollowingOccurrences, try draft.hasSeriesChanges {
             return try await updateOccurrenceSeries(current, draft: draft, changes: changes, notes: notes)
         }
         if draft.hasNewNote {
             notes[try current.nextAnnotationReference(at: now())] = draft.noteInput
         }
-        return try await updateTask(id: current.id, changes: changes, annotationChanges: notes)
+        return try await updateTask(current, changes: changes, annotationChanges: notes, editingTemplate: draft.ghost != nil)
     }
 }

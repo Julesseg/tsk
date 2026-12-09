@@ -15,7 +15,7 @@ Project-menu tests.
 | Worker | Methods | Coverage |
 | --- | ---: | --- |
 | Planner | 7 | Installed Add URL callback, calendar visibility, native dragging, timed midnight, sweep selection and scheduling, failed and successful bulk edits |
-| Row editing | 11 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata, and occurrence edit scope and frequency |
+| Row editing | 12 | Capture, notes, pickers, menu focus and scrolling, draft retention, day membership, recurring templates, series metadata, occurrence edit scope and frequency, and planner ghost edits |
 
 The iPhone journeys exercise installed URL delivery, native controls, and visible
 changes to the workspace. The following cases have cheaper owners.

@@ -30,6 +30,11 @@ struct TaskRowEditor: View {
                     Text(error).font(.callout).foregroundStyle(.red)
                         .accessibilityIdentifier("draft-error")
                         .accessibilityAddTraits(.updatesFrequently)
+                    if editing.draft.ghost != nil, editing.error != nil {
+                        Button("Discard template edits", role: .destructive) {
+                            Task { await editing.collapse(in: store, reduceMotion: reduceMotion) }
+                        }
+                    }
                 }
             }
             .font(.subheadline)
@@ -104,9 +109,10 @@ private struct TaskRowEditorContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .disabled(!editing.isCapture && !task.canEdit)
-            if let recurrence = task.recurrenceInspection, recurrence.kind == .occurrence {
-                let template = store.allTasks.first { $0.id == recurrence.parentID && $0.status == "recurring" }
+            .disabled(!editing.isCapture && !editing.draft.canEdit)
+            if let recurrence = task.recurrenceInspection, recurrence.kind == .occurrence || editing.draft.ghost != nil {
+                let templateID = editing.draft.ghost?.id.templateID ?? recurrence.parentID
+                let template = store.allTasks.first { $0.id == templateID && $0.status == "recurring" }
                 let frequency = template?.attributes["recur"] ?? recurrence.rule ?? "Repeat"
                 Button {
                     onActivate()
@@ -260,7 +266,7 @@ struct TaskRowPickerButton<Label: View>: View {
         .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter) {
             TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
         })
-        .disabled(editing.isSaving || !editing.isExpanded || !editing.isCapture && !editing.draft.original.canEdit)
+        .disabled(editing.isSaving || !editing.isExpanded || !editing.isCapture && !editing.draft.canEdit)
     }
 }
 
@@ -401,7 +407,7 @@ private struct TaskRowParameterPicker: View {
                 dismiss()
             }
             .labelStyle(.iconOnly)
-            .disabled(editing.draft.taskDraft.attributes[parameter.attribute] == nil)
+            .disabled(editing.draft.taskDraft.attributes[parameter.attribute] == nil || (field == .deadline && editing.draft.ghost != nil))
             .accessibilityIdentifier("remove-" + parameter.rawValue)
             Spacer()
             Button("Today") { day.wrappedValue = today }

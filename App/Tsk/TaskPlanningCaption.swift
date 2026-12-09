@@ -5,11 +5,12 @@ struct TaskPlanningCaption: View {
     let task: TaskRecord
     let today: Date
     var showsEmptyFlag = false
+    var showsActualDate = false
     @ScaledMetric(relativeTo: .caption2) private var textSize: CGFloat = 12
 
     var body: some View {
         if let deadline = task.dateIntent(for: .deadline), let offset = task.deadlineDayOffset(relativeTo: today) {
-            let label = switch offset {
+            let label = switch showsActualDate ? nil : offset {
             case -1: "Yesterday"
             case 0: "Today"
             case 1: "Tomorrow"

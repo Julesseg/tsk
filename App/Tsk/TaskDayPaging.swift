@@ -41,7 +41,7 @@ final class TaskDayPaging {
         didSet { if isCalendarVisible { pendingJump = nil } }
     }
     @ObservationIgnored var navigatorBounds = CGRect.zero
-    var pages: [Date: [TaskRecord]] = [:]
+    var pages: [Date: TaskPlannerDay] = [:]
     var calendars: [Date: TodayCalendarSnapshot] = [:]
 
     init(animateSnap: @escaping Animate = { move, finished in
@@ -95,14 +95,14 @@ final class TaskDayPaging {
 
     func prepare(_ jump: Jump, store: TaskStore, source: any CalendarEventSource) async {
         let calendar = await store.manager.dayCalendar(on: jump.to, from: source)
-        let tasks = await store.manager.dayPage(on: jump.to, in: store.allTasks)
+        let page = await store.manager.plannerDay(on: jump.to, in: store.allTasks)
         guard !Task.isCancelled, pendingJump == jump else { return }
         pendingJump = nil
         guard store.isDayPage, store.displayedDay == jump.from, !store.isSelectingTasks,
               !store.isSelectionPressActive, store.taskDrag == nil, store.rowEditing == nil,
               !store.isSaving, store.presentedTaskPanels.isEmpty else { return }
         calendars[jump.to] = calendar
-        pages[jump.to] = tasks
+        pages[jump.to] = page
         slide(to: jump.to, store: store, reduceMotion: jump.reduceMotion)
     }
 
@@ -153,8 +153,10 @@ final class TaskDayPaging {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             if let snap, snap.to != 0, sourceDay == store.displayedDay, store.isDayPage, let preview {
-                if store.awaitingDaySnapshot != store.displayedDay { pages[store.displayedDay] = store.tasks }
-                store.browseDay(preview.day, cachedTasks: pages[preview.day])
+                if store.awaitingDaySnapshot != store.displayedDay {
+                    pages[store.displayedDay] = TaskPlannerDay(tasks: store.tasks, ghostOccurrences: store.ghostOccurrences)
+                }
+                store.browseDay(preview.day, cachedPage: pages[preview.day])
             }
             reset()
         }

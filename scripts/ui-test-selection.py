@@ -26,6 +26,7 @@ PARTITIONS = {
         'SeriesMetadataUITests/testSeriesPreviewCanBeCancelledOrConfirmed',
         'SeriesMetadataUITests/testOccurrenceRepeatControlPreviewsUpcomingDatesBeforeApplying',
         'SeriesMetadataUITests/testOccurrenceRowPromptsForOrdinaryEditsButNotScheduledAlone',
+        'SeriesMetadataUITests/testPlannerGhostEditsTemplateAndUsesTheSeriesFrequencyControl',
         'TaskRowEditingUITests/testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday',
         'TaskRowEditingUITests/testLongTitleNearBottomKeepsKeyboardAndScrollingUsable',
         'TaskRowEditingUITests/testNativeProjectMenuDismissesTitleAndNoteKeyboard',

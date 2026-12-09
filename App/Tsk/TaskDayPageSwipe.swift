@@ -128,11 +128,11 @@ struct TaskDayPagingPages: ViewModifier {
 
     private func loadNeighbors(_ neighbors: Neighbors) async {
         let day = neighbors.day
-        var pages: [Date: [TaskRecord]] = [:]
+        var pages: [Date: TaskPlannerDay] = [:]
         var calendars: [Date: TodayCalendarSnapshot] = [:]
         for direction in [-1, 1] {
             guard !Task.isCancelled, let date = Calendar.autoupdatingCurrent.date(byAdding: .day, value: direction, to: day) else { return }
-            pages[date] = await store.manager.dayPage(on: date, in: neighbors.tasks)
+            pages[date] = await store.manager.plannerDay(on: date, in: neighbors.tasks)
             calendars[date] = await store.manager.dayCalendar(on: date, from: calendar.source)
         }
         guard !Task.isCancelled, store.displayedDay == day else { return }
@@ -162,16 +162,14 @@ private struct TaskDayPreview: View {
 
     var body: some View {
         let snapshot = paging.calendars[day]?.showing(calendar.preferences.visibility)
-        let tasks = paging.pages[day] ?? []
+        let page = paging.pages[day]
         return VStack(spacing: 0) {
             List {
                 TodayCalendarSection(snapshot: snapshot, hours: calendar.preferences.hours)
                 Section {
-                    if paging.pages[day] != nil && tasks.isEmpty {
-                        TaskDayEmptyRow().taskDayRowInsets()
-                    }
-                    ForEach(tasks) { task in
-                        TaskListRow(task: task, store: store, previewDay: day)
+                    if let page {
+                        if page.tasks.isEmpty && page.ghostOccurrences.isEmpty { TaskDayEmptyRow().taskDayRowInsets() }
+                        TaskPlannerRows(page: page, store: store, day: day, preview: true)
                     }
                 }
                 .listSectionSeparator(.hidden)
@@ -180,9 +178,9 @@ private struct TaskDayPreview: View {
         }
         .task(id: day) {
             guard paging.pages[day] == nil else { return }
-            let tasks = await store.manager.dayPage(on: day, in: store.allTasks)
+            let page = await store.manager.plannerDay(on: day, in: store.allTasks)
             guard !Task.isCancelled else { return }
-            paging.pages[day] = tasks
+            paging.pages[day] = page
         }
         .transformPreference(TaskSelectionRowsKey.self) { $0 = [:] }
         .environment(\.taskSelectionScope, nil)

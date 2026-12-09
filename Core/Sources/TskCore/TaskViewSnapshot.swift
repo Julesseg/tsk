@@ -5,14 +5,16 @@ public struct TaskViewSnapshot: Equatable, Sendable {
     public let allTasks: [TaskRecord]
     public let projects: [String]
     public let nextEvaluation: Date?
+    public let ghostOccurrences: [TaskGhostOccurrence]
 
     public var listTasks: [TaskRecord] { tasks.filter { $0.recurrenceInspection?.kind != .template } }
 
-    public init(tasks: [TaskRecord], allTasks: [TaskRecord], projects: [String], nextEvaluation: Date? = nil) {
+    public init(tasks: [TaskRecord], allTasks: [TaskRecord], projects: [String], nextEvaluation: Date? = nil, ghostOccurrences: [TaskGhostOccurrence] = []) {
         self.tasks = tasks
         self.allTasks = allTasks
         self.projects = projects
         self.nextEvaluation = nextEvaluation
+        self.ghostOccurrences = ghostOccurrences
     }
 }
 

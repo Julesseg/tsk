@@ -1,5 +1,45 @@
 import Foundation
 
+public struct TaskPlannerDay: Equatable, Sendable {
+    public let tasks: [TaskRecord]
+    public let ghostOccurrences: [TaskGhostOccurrence]
+
+    public init(tasks: [TaskRecord], ghostOccurrences: [TaskGhostOccurrence] = []) {
+        self.tasks = tasks
+        self.ghostOccurrences = ghostOccurrences
+    }
+
+    public enum Row: Identifiable {
+        case task(TaskRecord), ghost(TaskGhostOccurrence)
+
+        public enum ID: Hashable {
+            case task(UUID), ghost(TaskGhostOccurrence.ID)
+        }
+
+        public var id: ID {
+            switch self {
+            case .task(let task): .task(task.id)
+            case .ghost(let ghost): .ghost(ghost.id)
+            }
+        }
+    }
+
+    public func rows(on day: Date, calendar: Calendar = .autoupdatingCurrent) -> [Row] {
+        let ghosts = ghostOccurrences
+        var index = 0
+        var rows: [Row] = []
+        for task in tasks {
+            while index < ghosts.count, TaskPlannerOrder.groupPrecedes(ghosts[index].task, task, on: day, calendar: calendar) {
+                rows.append(.ghost(ghosts[index]))
+                index += 1
+            }
+            rows.append(.task(task))
+        }
+        rows.append(contentsOf: ghosts.dropFirst(index).map(Row.ghost))
+        return rows
+    }
+}
+
 public extension TaskRecord {
     var plannedDate: Date? { dateAttribute("scheduled") }
     var deadline: Date? { dateAttribute("due") }

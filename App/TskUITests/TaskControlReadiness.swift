@@ -11,7 +11,7 @@ struct TaskRowControlIdentity: Equatable {
     init?(_ value: String) {
         guard value.count >= 41, UUID(uuidString: String(value.suffix(36))) != nil else { return nil }
         let prefix = String(value.dropLast(36))
-        guard prefix == "task-" || prefix.range(of: "^upcoming-(planned|deadline)--?[0-9]+-$", options: .regularExpression) != nil else { return nil }
+        guard prefix == "task-" || prefix.range(of: "^(ghost-[0-9]+|upcoming-(planned|deadline)--?[0-9]+)-$", options: .regularExpression) != nil else { return nil }
         rawValue = value
     }
 }
