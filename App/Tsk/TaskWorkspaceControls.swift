@@ -30,7 +30,6 @@ struct TaskDaySheetSuspended: PreferenceKey {
 
     static func menu(_ workspace: Binding<WorkspaceView>, projects: [ProjectTreeRow]) -> some View {
         Menu {
-            Button("Planner", systemImage: "calendar") { workspace.wrappedValue = .today }
             Section("Projects") {
                 projectChoices(projects) { workspace.wrappedValue = .project($0) }
             }

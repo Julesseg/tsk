@@ -33,6 +33,7 @@ final class TskUITests: XCTestCase {
         let menu = app.buttons["workspace-menu"]
         tapTaskControl(menu, app: app)
         XCTAssertTrue(projectButton("history").waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Planner"].exists)
         tapTaskControl(projectButton("ios"), app: app)
         XCTAssertTrue(taskRow(named: "iOS task", app: app).waitForExistence(timeout: 5))
         tapTaskControl(menu, app: app)

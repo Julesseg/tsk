@@ -38,8 +38,7 @@ extension XCTestCase {
             tapTaskControl(app.buttons["back-from-task-action"], app: app, file: file, line: line)
         }
         if !(heading.exists && heading.label == "Today") {
-            tapTaskControl(app.buttons["workspace-menu"], app: app, file: file, line: line)
-            tapTaskControl(app.buttons["Planner"], app: app, file: file, line: line)
+            pressTaskControl(app.buttons["planner-date-pill"], forDuration: 1, app: app, file: file, line: line)
         }
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in heading.exists && heading.label == "Today" }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, file: file, line: line)
