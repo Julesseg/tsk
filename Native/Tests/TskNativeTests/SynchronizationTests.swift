@@ -32,6 +32,51 @@ import TskNative
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["TSK_SYNC_TEST_URL"] != nil))
+func projectRenameAndDeletionSyncCurrentTasksAndHistoryBetweenReplicas() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let client = try #require(environment["TSK_SYNC_TEST_CLIENT_ID"].flatMap(UUID.init(uuidString:)))
+    let configuration = try SyncConfiguration(serverURL: try #require(environment["TSK_SYNC_TEST_URL"]), clientID: client,
+                                              encryptionSecret: try #require(environment["TSK_SYNC_TEST_SECRET"]))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let manager = TaskManager(replica: TaskChampionReplica(directory: directory.appendingPathComponent("source")))
+    let peer = TaskManager(replica: TaskChampionReplica(directory: directory.appendingPathComponent("peer")))
+    let parent = try await manager.create(TaskDraft(description: "Parent", attributes: ["project": "app.tsk"]))
+    let child = try await manager.create(TaskDraft(description: "Child", attributes: ["project": "app.tsk.ios"]))
+    let sibling = try await manager.create(TaskDraft(description: "Sibling", attributes: ["project": "app.tsktools"]))
+    let historical = try await manager.create(TaskDraft(description: "History", attributes: ["project": "app.tsk", "opaque": "retained"]))
+    let completed = try await manager.complete(id: historical.id)
+    _ = try await manager.synchronize(using: configuration)
+    _ = try await peer.synchronize(using: configuration)
+    #expect(try await peer.task(id: historical.id).project == "app.tsk")
+
+    try await manager.renameProject("app.tsk", to: "work.tasks")
+    _ = try await manager.synchronize(using: configuration)
+    _ = try await peer.synchronize(using: configuration)
+    #expect(try await peer.task(id: parent.id).project == "work.tasks")
+    #expect(try await peer.task(id: child.id).project == "work.tasks.ios")
+    #expect(try await peer.task(id: sibling.id) == sibling)
+    let movedHistory = try await peer.task(id: historical.id)
+    #expect(movedHistory.project == "work.tasks")
+    #expect(movedHistory.status == "completed")
+
+    try await manager.deleteProject("work.tasks")
+    _ = try await manager.synchronize(using: configuration)
+    _ = try await peer.synchronize(using: configuration)
+    let clearedParent = try await peer.task(id: parent.id)
+    #expect(clearedParent.attributes["project"] == nil)
+    #expect(clearedParent.status == "pending")
+    let clearedHistory = try await peer.task(id: historical.id)
+    #expect(clearedHistory.attributes["project"] == nil)
+    #expect(clearedHistory.status == "completed")
+    #expect(clearedHistory.attributes["end"] == completed.attributes["end"])
+    #expect(clearedHistory.attributes["opaque"] == "retained")
+    #expect(try await peer.task(id: child.id).project == "work.tasks.ios")
+    #expect(try await peer.task(id: sibling.id) == sibling)
+    #expect(try await peer.projects() == ["app.tsktools", "work.tasks.ios"])
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["TSK_SYNC_TEST_URL"] != nil))
 func realEncryptedTaskwarriorSyncConvergesBothWaysAndRetainsOpaqueFields() async throws {
     let environment = ProcessInfo.processInfo.environment
     let binary = try #require(environment["TSK_TASKWARRIOR_BINARY"])

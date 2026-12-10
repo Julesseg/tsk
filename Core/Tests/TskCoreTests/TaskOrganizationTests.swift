@@ -95,3 +95,53 @@ import Testing
     #expect(rows.map(\.depth) == [0, 1, 2, 2, 0, 0])
     #expect(rows.map(\.isProject) == [false, true, true, true, true, true])
 }
+
+@Test func renamingAProjectMovesItsExactPathAndDescendantsWithoutChangingTaskState() async throws {
+    let task = TaskRecord(id: UUID(), attributes: ["project": "app.tsk", "status": "pending", "description": "Parent"])
+    let child = TaskRecord(id: UUID(), attributes: ["project": "app.tsk.ios.release", "status": "completed", "end": "100", "opaque": "keep"])
+    let sibling = TaskRecord(id: UUID(), attributes: ["project": "app.tsktools", "status": "pending"])
+    let outside = TaskRecord(id: UUID(), attributes: ["project": "App.tsk.ios", "status": "completed"])
+    let replica = OccurrenceReplica(records: [task, child, sibling, outside])
+    let manager = TaskManager(replica: replica, now: { Date(timeIntervalSince1970: 200) })
+
+    try await manager.renameProject("app.tsk", to: "work.tasks")
+
+    #expect(try await manager.projects() == ["App.tsk.ios", "app.tsktools", "work.tasks", "work.tasks.ios.release"])
+    #expect(try await manager.task(id: task.id).project == "work.tasks")
+    let moved = try await manager.task(id: child.id)
+    #expect(moved.attributes == ["project": "work.tasks.ios.release", "status": "completed", "end": "100", "opaque": "keep", "modified": "200"])
+    #expect(try await manager.task(id: sibling.id) == sibling)
+    #expect(try await manager.task(id: outside.id) == outside)
+}
+
+@Test func deletingAProjectPreservesItsTasksAndTurnsItsPathIntoAGrouping() async throws {
+    let task = TaskRecord(id: UUID(), attributes: ["project": "work.tasks", "status": "pending", "description": "Parent"])
+    let history = TaskRecord(id: UUID(), attributes: ["project": "work.tasks", "status": "completed", "end": "100"])
+    let child = TaskRecord(id: UUID(), attributes: ["project": "work.tasks.ios", "status": "pending"])
+    let replica = OccurrenceReplica(records: [task, history, child])
+    let manager = TaskManager(replica: replica, now: { Date(timeIntervalSince1970: 200) })
+
+    try await manager.deleteProject("work.tasks")
+
+    #expect(try await manager.task(id: task.id).attributes == ["status": "pending", "description": "Parent", "modified": "200"])
+    #expect(try await manager.task(id: history.id).attributes == ["status": "completed", "end": "100", "modified": "200"])
+    #expect(try await manager.task(id: child.id) == child)
+    let tree = ProjectTreeRow.activeProjects(try await manager.projects())
+    #expect(tree.map(\.path.rawValue) == ["work", "work.tasks", "work.tasks.ios"])
+    #expect(tree.map(\.isProject) == [false, false, true])
+}
+
+@Test func projectRenameRejectsAStaleBranchWhenSyncAddsAMemberBeforeSave() async throws {
+    let task = TaskRecord(id: UUID(), attributes: ["project": "app.tsk", "status": "pending"])
+    let incoming = TaskRecord(id: UUID(), attributes: ["project": "app.tsk.ios", "status": "completed"])
+    let replica = OccurrenceReplica(records: [task])
+    let manager = TaskManager(replica: replica)
+    await replica.receiveAfterNextRead(incoming)
+
+    await #expect(throws: (any Error).self) { try await manager.renameProject("app.tsk", to: "work.tasks") }
+    #expect(try await manager.task(id: task.id) == task)
+    #expect(try await manager.task(id: incoming.id) == incoming)
+
+    try await manager.renameProject("app.tsk", to: "work.tasks")
+    #expect(try await manager.projects() == ["work.tasks", "work.tasks.ios"])
+}

@@ -37,6 +37,14 @@ public enum TaskProjectSelection: Hashable, Sendable {
         if case .project(let name) = self { return name }
         return nil
     }
+
+    public func replacingProjectPath(_ source: String, with destination: String?) -> Self {
+        guard case .project(let path) = self, !source.isEmpty, path.utf8.starts(with: source.utf8) else { return self }
+        let suffix = path.utf8.dropFirst(source.utf8.count)
+        if suffix.isEmpty { return destination.map(Self.project) ?? .unassigned }
+        guard let destination, suffix.first == UInt8(ascii: ".") else { return self }
+        return .project(destination + String(decoding: suffix, as: UTF8.self))
+    }
 }
 
 extension TaskRecord {
@@ -73,6 +81,41 @@ extension TaskManager {
     public func projects(query: TaskQuery = .all) async throws -> [String] {
         let records = try await tasks(query: query)
         return TaskProjectSelection.names(in: records)
+    }
+
+    public func renameProject(_ source: String, to destination: String) async throws {
+        guard !source.isEmpty, !destination.isEmpty else { throw TaskManagementError.emptyProjectPath }
+        guard !source.matchesBytes(destination) else { return }
+        try await changeProjectAssignments(source, to: destination)
+    }
+
+    public func deleteProject(_ path: String) async throws {
+        guard !path.isEmpty else { throw TaskManagementError.emptyProjectPath }
+        try await changeProjectAssignments(path, to: nil)
+    }
+
+    private func changeProjectAssignments(_ source: String, to destination: String?) async throws {
+        let lease = try await beginMutation()
+        defer { endMutation(lease) }
+        let timestamp = String(Int(now().timeIntervalSince1970))
+        let snapshot = try await replica.tasks()
+        let updates = snapshot.compactMap { task -> TaskAtomicUpdate? in
+            let original = TaskProjectSelection.project(task.project)
+            let replacement = original.replacingProjectPath(source, with: destination)
+            guard replacement != original else { return nil }
+            let project = replacement.projectName
+            var patch: TaskAttributePatch = ["project": project, "modified": timestamp]
+            if let project, let rank = TaskManualOrder.rank(task, attribute: TaskManualOrder.projectAttribute, group: task.project) {
+                patch[TaskManualOrder.projectAttribute] = TaskManualOrder.value(group: project, rank: rank)
+            }
+            return TaskAtomicUpdate(id: task.id, expected: task.attributes, changes: patch)
+        }
+        guard !updates.isEmpty else { return }
+        guard let atomic = replica as? any TaskAtomicSnapshotMutatingReplica else {
+            throw TaskManagementError.storage("This storage adapter cannot update project assignments atomically.")
+        }
+        let saved = try await atomic.updateAtomically(updates, expecting: snapshot)
+        await localChangeWasCommitted(tasks: saved)
     }
 }
 
