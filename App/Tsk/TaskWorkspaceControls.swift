@@ -24,30 +24,38 @@ struct TaskDaySheetSuspended: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
 }
 
-struct TaskWorkspaceControls {
+@MainActor struct TaskWorkspaceControls {
     let workspace: Binding<WorkspaceView>?
     let capture: () -> Void
 
-    static func menu(_ workspace: Binding<WorkspaceView>) -> some View {
+    static func menu(_ workspace: Binding<WorkspaceView>, projects: [ProjectTreeRow]) -> some View {
         Menu {
-            Picker("Workspace", selection: workspace) {
-                Label("Planner", systemImage: "calendar").tag(WorkspaceView.today)
-                    .accessibilityIdentifier("open-today")
-                Label("Inbox", systemImage: "tray").tag(WorkspaceView.inbox)
-                    .accessibilityIdentifier("open-inbox")
-                Label("Projects", systemImage: "folder").tag(WorkspaceView.projects)
-                    .accessibilityIdentifier("open-projects")
+            Section("Projects") {
+                projectChoices(projects) { workspace.wrappedValue = .project($0) }
             }
-            .pickerStyle(.inline)
         } label: {
             Image(systemName: "line.3.horizontal")
                 .frame(width: TaskDayNavigator.rowHeight, height: TaskDayNavigator.rowHeight)
                 .background(.quaternary, in: Circle())
                 .contentShape(Rectangle())
         }
+        .menuOrder(.fixed)
         .menuIndicator(.hidden)
         .accessibilityLabel("Workspace menu")
         .accessibilityValue(workspace.wrappedValue == .today ? "Planner" : workspace.wrappedValue.title)
         .accessibilityIdentifier("workspace-menu")
+    }
+
+    @ViewBuilder static func projectChoices(_ projects: [ProjectTreeRow], select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
+        Button("No project") { select(nil) }
+        ForEach(projects) { row in
+            let name = row.name.isEmpty ? "." : row.name
+            Button(String(repeating: " ", count: row.depth) + name) {
+                select(row.path)
+            }
+            .disabled(!row.isProject)
+            .accessibilityLabel(row.path.rawValue)
+            .accessibilityIdentifier("project-" + row.path.rawValue)
+        }
     }
 }

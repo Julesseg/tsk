@@ -41,7 +41,8 @@ public enum TaskNavigationView: Equatable, Sendable {
     public var workspace: WorkspaceView {
         switch self {
         case .today: .today
-        case .inbox, .unfinished, .done, .project: .inbox
+        case .inbox, .unfinished, .done: .inbox
+        case .project(let name): .project(UTF8String(name))
         case .projects: .projects
         }
     }

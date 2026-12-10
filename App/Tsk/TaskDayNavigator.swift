@@ -66,7 +66,7 @@ struct TaskDayNavigator: View {
     private func bar(width: CGFloat) -> some View {
         HStack(spacing: 8) {
             if let workspace = controls.workspace {
-                TaskWorkspaceControls.menu(workspace)
+                TaskWorkspaceControls.menu(workspace, projects: store.workspaceProjects)
             } else {
                 Color.clear.frame(width: Self.rowHeight)
             }

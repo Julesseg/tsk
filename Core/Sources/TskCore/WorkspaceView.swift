@@ -1,11 +1,12 @@
 public enum WorkspaceView: Equatable, Sendable {
-    case today, inbox, projects
+    case today, inbox, projects, project(UTF8String?)
 
     public var title: String {
         switch self {
         case .today: "Today"
         case .inbox: "Inbox"
         case .projects: "Projects"
+        case .project(let path): path?.rawValue ?? "No project"
         }
     }
 
@@ -13,7 +14,7 @@ public enum WorkspaceView: Equatable, Sendable {
         switch self {
         case .today: .today
         case .inbox: .inbox
-        case .projects: .unfinished
+        case .projects, .project: .unfinished
         }
     }
 }

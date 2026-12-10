@@ -13,6 +13,7 @@ PHONE_SMOKE = (
 
 PARTITIONS = {
     'planner': (
+        'TskUITests/testWorkspaceToolbarsOpenInboxAndExactProjects',
         'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
         'CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
