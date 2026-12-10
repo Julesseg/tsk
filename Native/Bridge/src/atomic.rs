@@ -36,7 +36,7 @@ impl Storage for GuardedStorage {
         let mut transaction = self.inner.txn().await?;
         if let Some(expected) = &self.snapshot {
             let actual: std::collections::HashMap<_, _> = transaction.all_tasks().await?.into_iter().collect();
-            if &actual != expected { return Err(Error::Database("Tasks changed after the series preview. Preview again before saving.".into())); }
+            if &actual != expected { return Err(Error::Database("Tasks changed while this action was being saved. Try again.".into())); }
         }
         for (id, expected) in &self.expected {
             if transaction.get_task(*id).await?.as_ref() != Some(expected) {

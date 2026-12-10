@@ -67,6 +67,8 @@ Inbox contains unfinished tasks with both no Scheduled date and no project. Dead
 
 Project views show all unfinished members, including scheduled tasks.
 
+The project page’s options menu edits the full project path to rename or move its branch. Deleting a project clears its path from directly assigned tasks without deleting the tasks or changing any subproject path. Both actions include retained task history and synchronize with other clients.
+
 | Capture context | Default Scheduled | Default project |
 | --- | --- | --- |
 | Today or future day page | Displayed day, untimed | None |
