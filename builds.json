@@ -1,0 +1,32 @@
+[
+  {
+    "pr": 157,
+    "title": "feat(workspace): rename, move, and delete projects",
+    "sha": "71aa1c1",
+    "time": "2026-12-10T19:41:24.132Z"
+  },
+  {
+    "pr": 156,
+    "title": "feat(workspace): open projects and Inbox from the toolbars",
+    "sha": "ca43391",
+    "time": "2026-12-09T22:59:08.082Z"
+  },
+  {
+    "pr": 155,
+    "title": "ci: retry interrupted XCTest shards on a fresh runner",
+    "sha": "ace5355",
+    "time": "2026-12-07T18:50:35.402Z"
+  },
+  {
+    "pr": 153,
+    "title": "feat(planner): show and edit ghost occurrences",
+    "sha": "b01e3e9",
+    "time": "2026-12-07T14:39:32.652Z"
+  },
+  {
+    "pr": 152,
+    "title": "fix(notifications): skip rolled-over scheduled tasks",
+    "sha": "bdf0696",
+    "time": "2026-12-07T11:41:33.644Z"
+  }
+]
