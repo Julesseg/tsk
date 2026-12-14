@@ -6,6 +6,17 @@ import EventKit
 struct ContentView: View {
     private enum DaySheetPhase { case hidden, presented, offscreen }
 
+    private enum ProjectAction {
+        case rename(String), delete(String)
+
+        var title: String {
+            switch self {
+            case .rename: "Rename or move project"
+            case .delete: "Delete project?"
+            }
+        }
+    }
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(TaskURLController.self) private var automation
@@ -25,6 +36,8 @@ struct ContentView: View {
     @State private var projectPath = NavigationPath()
     @State private var taskActionReturnPaths: (tasks: [UUID], projects: NavigationPath, selected: UUID?)?
     @State private var isRequestingCapture = false
+    @State private var projectAction: ProjectAction?
+    @State private var projectName = ""
 
     init(store: TaskStore) {
         _store = State(initialValue: store)
@@ -58,7 +71,7 @@ struct ContentView: View {
             let exitsForDate = opensRowDate && daySheetPhase == .presented
             return (editing?.parameter == nil || exitsForDate) && editing?.scopeChoice == nil &&
                 !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
-                automation.findResults == nil && automation.message == nil
+                automation.findResults == nil && automation.message == nil && projectAction == nil
         }, set: { _ in })
     }
 
@@ -93,6 +106,27 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
             .onPreferenceChange(TaskDaySheetSuspended.self) { daySheetSuspended = $0 }
             .environment(\.taskRowActions, TaskRowActions(close: { closeRow() }))
+            .alert(projectAction?.title ?? "", isPresented: Binding(
+                get: { projectAction != nil },
+                set: { if !$0 { projectAction = nil } }
+            ), presenting: projectAction) { action in
+                switch action {
+                case .rename(let source):
+                    TextField("Full project path", text: $projectName)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Save") { changeProject(source, to: projectName) }
+                        .disabled(projectName.isEmpty || UTF8String(projectName) == UTF8String(source))
+                case .delete(let source):
+                    Button("Delete", role: .destructive) { changeProject(source, to: nil) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { action in
+                switch action {
+                case .rename: Text("Edit the full path to rename or move this project and its subprojects.")
+                case .delete(let source): Text("Tasks in \(source) will keep their history but have no project. Subprojects and their tasks stay as they are.")
+                }
+            }
     }
 
     private func closeRow(after: (() -> Void)? = nil) {
@@ -344,6 +378,7 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 workspaceTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
+                projectToolbar
                 settingsToolbar
             }
             .safeAreaInset(edge: .bottom) {
@@ -395,6 +430,41 @@ struct ContentView: View {
             } else {
                 Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
                     .accessibilityIdentifier("workspace-settings")
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var projectToolbar: some ToolbarContent {
+        if !store.isSelectingTasks, let project = store.projectSelection.projectName,
+           store.availableProjects.contains(where: { UTF8String($0) == UTF8String(project) }) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Project options", systemImage: "ellipsis") {
+                    Button("Rename or move…", systemImage: "pencil") {
+                        projectName = project
+                        projectAction = .rename(project)
+                    }
+                    Button("Delete project…", systemImage: "trash", role: .destructive) {
+                        projectAction = .delete(project)
+                    }
+                }
+                .disabled(store.isSaving || store.rowEditing != nil || store.taskDrag != nil || store.isSelectionPressActive)
+                .accessibilityIdentifier("project-options")
+            }
+        }
+    }
+
+    private func changeProject(_ source: String, to destination: String?) {
+        Task {
+            guard await store.changeProject(source, to: destination) else { return }
+            guard store.projectSelection == .project(source) else {
+                await store.reload()
+                return
+            }
+            if isProjectWorkspace {
+                projectPath = destination.map { NavigationPath([TaskProjectSelection.project($0)]) } ?? NavigationPath()
+                store.projectSelection = destination.map(TaskProjectSelection.project) ?? .all
+            } else {
+                store.selectWorkspaceView(.project(destination.map(UTF8String.init(_:))))
             }
         }
     }

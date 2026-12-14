@@ -50,6 +50,70 @@ final class TskUITests: XCTestCase {
         assertTodayTaskList(app)
     }
 
+    func testProjectPageRenamesBranchAndDeletesOnlyTheExactProject() throws {
+        let app = taskTestApplication()
+        app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
+        app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
+        try seedTaskRecords([
+            UUID().uuidString: ["description": "Parent task", "status": "pending", "project": "app.tsk"],
+            UUID().uuidString: ["description": "iOS task", "status": "pending", "project": "app.tsk.ios"],
+            UUID().uuidString: ["description": "Sibling task", "status": "pending", "project": "app.tsktools"]
+        ], in: app)
+        app.launch()
+        assertTodayTaskList(app)
+
+        func openProject(_ name: String) {
+            tapTaskControl(app.buttons["workspace-menu"], app: app)
+            let project = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", name)).element
+            tapTaskControl(project, app: app)
+        }
+
+        let options = app.buttons["project-options"]
+        let parent = taskRow(named: "Parent task", app: app)
+        let child = taskRow(named: "iOS task", app: app)
+        openProject("ios")
+        XCTAssertTrue(child.waitForExistence(timeout: 5))
+        XCUIDevice.shared.system.open(URL(string: "tsk://open-view?view=project&project=app.tsk")!)
+        let back = app.buttons["back-from-task-action"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(parent.waitForExistence(timeout: 5))
+        tapTaskControl(options, app: app)
+        tapTaskControl(app.buttons["Rename or move…"], app: app)
+        let rename = app.alerts["Rename or move project"]
+        let path = rename.textFields.firstMatch
+        XCTAssertTrue(path.waitForExistence(timeout: 5))
+        XCTAssertEqual(path.value as? String, "app.tsk")
+        path.tap()
+        path.typeKey("a", modifierFlags: .command)
+        path.typeText("work.tasks")
+        XCTAssertEqual(path.value as? String, "work.tasks")
+        tapTaskControl(rename.buttons["Save"], app: app)
+        XCTAssertTrue(app.navigationBars["work.tasks"].waitForExistence(timeout: 5))
+        XCTAssertTrue(parent.waitForExistence(timeout: 5))
+        XCTAssertFalse(child.exists)
+
+        tapTaskControl(back, app: app)
+        XCTAssertTrue(app.navigationBars["work.tasks.ios"].waitForExistence(timeout: 5))
+        XCTAssertTrue(child.waitForExistence(timeout: 5))
+        openProject("tasks")
+        XCTAssertTrue(parent.waitForExistence(timeout: 5))
+        tapTaskControl(options, app: app)
+        tapTaskControl(app.buttons["Delete project…"], app: app)
+        let delete = app.alerts["Delete project?"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        tapTaskControl(delete.buttons["Delete"], app: app)
+        XCTAssertTrue(app.navigationBars["No project"].waitForExistence(timeout: 5))
+        XCTAssertTrue(parent.waitForExistence(timeout: 5))
+        XCTAssertFalse(options.exists)
+
+        openProject("ios")
+        XCTAssertTrue(app.navigationBars["work.tasks.ios"].waitForExistence(timeout: 5))
+        XCTAssertTrue(child.waitForExistence(timeout: 5))
+        openProject("tsktools")
+        XCTAssertTrue(app.navigationBars["app.tsktools"].waitForExistence(timeout: 5))
+        XCTAssertTrue(taskRow(named: "Sibling task", app: app).waitForExistence(timeout: 5))
+    }
+
     func testCaptureReturnSavesOneTaskForBrowsedDay() async throws {
         let app = taskTestApplication()
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString

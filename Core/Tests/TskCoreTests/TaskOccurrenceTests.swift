@@ -39,13 +39,22 @@ actor OccurrenceReplica: TaskAtomicTransitionReplica {
     var records: [TaskRecord]
     var batches = 0
     private var rejectsNextUpdate = false
+    private var incomingRecord: TaskRecord?
     func rejectNextUpdate() { rejectsNextUpdate = true }
+    func receiveAfterNextRead(_ record: TaskRecord) { incomingRecord = record }
     private let allowsSingleWrites: Bool
     init(records: [TaskRecord], allowsSingleWrites: Bool = false) {
         self.records = records
         self.allowsSingleWrites = allowsSingleWrites
     }
-    func tasks() -> [TaskRecord] { records }
+    func tasks() -> [TaskRecord] {
+        let snapshot = records
+        if let incomingRecord {
+            records.append(incomingRecord)
+            self.incomingRecord = nil
+        }
+        return snapshot
+    }
     func create(id: UUID, attributes: TaskAttributes) throws -> TaskRecord {
         guard allowsSingleWrites else { throw TaskManagementError.storage("Unexpected create") }
         return try commitAtomically(creating: [.init(id: id, attributes: attributes)], updating: [], expecting: records)[0]

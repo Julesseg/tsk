@@ -382,6 +382,28 @@ final class TaskStore {
         await perform { try await $0.updateRow(draft, includingFollowingOccurrences: includingFollowingOccurrences) }
     }
 
+    func changeProject(_ source: String, to destination: String?) async -> Bool {
+        guard !isSaving else { return false }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            if let destination { try await manager.renameProject(source, to: destination) }
+            else { try await manager.deleteProject(source) }
+            if let location = navigationReturn, case .project = location.workspace {
+                let project = location.project.replacingProjectPath(source, with: destination)
+                if project != location.project {
+                    navigationReturn = NavigationLocation(workspace: .project(project.projectName.map(UTF8String.init(_:))),
+                                                          query: location.query, project: project, plannerDay: location.plannerDay)
+                }
+            }
+            error = nil
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
     func complete(id: UUID) async -> TaskRecord? {
         await perform { try await $0.complete(id: id) }
     }

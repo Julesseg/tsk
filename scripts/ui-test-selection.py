@@ -14,6 +14,7 @@ PHONE_SMOKE = (
 PARTITIONS = {
     'planner': (
         'TskUITests/testWorkspaceToolbarsOpenInboxAndExactProjects',
+        'TskUITests/testProjectPageRenamesBranchAndDeletesOnlyTheExactProject',
         'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
         'CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
