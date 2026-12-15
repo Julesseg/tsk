@@ -413,6 +413,36 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.taskDrag?.ids == [first.id])
 }
 
+@MainActor @Test func reloadAnimatesOnlyChangesToVisibleRowOrderOrMembershipOnTheSamePage() async throws {
+    let replica = CaptureReplica()
+    let store = TaskStore(manager: TaskManager(replica: replica), directory: FileManager.default.temporaryDirectory)
+    let first = try await replica.create(id: UUID(), attributes: ["description": "First", "status": "pending", "entry": "1"])
+    store.selectWorkspaceView(.inbox)
+    await store.reload()
+    #expect(store.rowAnimationGeneration == 0)
+
+    let second = try await replica.create(id: UUID(), attributes: ["description": "Second", "status": "pending", "entry": "2"])
+    await store.reload()
+    #expect(store.visibleTasks.map(\.id) == [second.id, first.id])
+    #expect(store.rowAnimationGeneration == 1)
+    _ = try await replica.update(id: first.id, changes: ["entry": "3"])
+    await store.reload()
+    #expect(store.visibleTasks.map(\.id) == [first.id, second.id])
+    #expect(store.rowAnimationGeneration == 2)
+    _ = try await replica.update(id: first.id, changes: ["description": "Renamed"])
+    await store.reload()
+    #expect(store.visibleTasks.first?.description == "Renamed")
+    #expect(store.rowAnimationGeneration == 2)
+    _ = try await replica.update(id: second.id, changes: ["status": "completed"])
+    await store.reload()
+    #expect(store.rowAnimationGeneration == 3)
+
+    store.selectWorkspaceView(.today)
+    await store.reload()
+    #expect(store.visibleTasks.isEmpty)
+    #expect(store.rowAnimationGeneration == 3)
+}
+
 @MainActor @Test func browsingWithAPrefetchedPagePublishesItsRowsWithItsDate() async throws {
     let day = Calendar.autoupdatingCurrent.startOfDay(for: Date())
     let next = Calendar.autoupdatingCurrent.date(byAdding: .day, value: 1, to: day)!
@@ -427,8 +457,14 @@ private actor CaptureReplica: TaskReplica {
     store.browseDay(next, cachedPage: TaskPlannerDay(tasks: cachedTasks))
     #expect(store.displayedDay == next)
     #expect(store.visibleTasks.map(\.id) == [tomorrow.id])
+    _ = try await manager.delete(id: tomorrow.id)
+    await store.reload()
+    #expect(store.visibleTasks.isEmpty)
+    #expect(store.rowAnimationGeneration == 1)
     store.browseDay(day)
     #expect(store.visibleTasks.isEmpty)
+    await store.reload()
+    #expect(store.rowAnimationGeneration == 1)
 }
 
 @MainActor @Test func plannerRetargetsUnfinishedSnapsAndBoundsDistantJumpsToOnePage() async throws {
