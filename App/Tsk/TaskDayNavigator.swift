@@ -289,6 +289,13 @@ private struct TaskDayMonthCalendar: View {
     let canChooseDate: Bool
     let choose: (Date) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private struct CalendarInput: Equatable {
+        let month: Date
+        let today: Date
+        let tasks: [TaskRecord]
+    }
+
+    @State private var taskDays: Set<Date> = []
     @State private var grid = TaskDayMonthGrid.Cache()
     @State private var browsedMonth: Date?
     @State private var offset: CGFloat = 0
@@ -303,6 +310,7 @@ private struct TaskDayMonthCalendar: View {
         let next = calendar.date(byAdding: .month, value: 1, to: activeMonth)
         let months = [previous, activeMonth, next].compactMap { $0 }
         let pages = Array(zip(months, grid.views(for: months)))
+        let input = CalendarInput(month: activeMonth, today: calendar.startOfDay(for: store.currentDate), tasks: store.allTasks)
         let isScheduling = store.isSelectingTasks
         return VStack(spacing: 4) {
             if isScheduling {
@@ -324,7 +332,7 @@ private struct TaskDayMonthCalendar: View {
                             }
                             .gesture(TaskMonthSwipe(update: handleMonthPan))
                         TaskDayMonthGrid(grid: view, month: date, selected: store.displayedDay,
-                                         minimum: isScheduling ? calendar.startOfDay(for: store.currentDate) : nil,
+                                         taskDays: taskDays, minimum: isScheduling ? input.today : nil,
                                          expanded: active, choose: choose, swipe: handleMonthPan)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -358,6 +366,12 @@ private struct TaskDayMonthCalendar: View {
         .disabled(!canChooseDate)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planner-month-calendar")
+        .task(id: input) {
+            guard let end = calendar.dateInterval(of: .month, for: next ?? activeMonth)?.end else { return }
+            let interval = DateInterval(start: previous ?? activeMonth, end: end)
+            let days = await store.manager.taskDays(in: interval, records: input.tasks)
+            if !Task.isCancelled { taskDays = days }
+        }
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 4)

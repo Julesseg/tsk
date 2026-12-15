@@ -67,11 +67,19 @@ public extension TaskRecord {
     }
 
     internal func isOnDay(_ day: Date, at now: Date, calendar: Calendar) -> Bool {
-        if status == "completed" { return TaskCompletionPlacement.includes(self, day: day, calendar: calendar) }
-        guard status == "pending", let date = plannerDate(calendar: calendar)?.date else { return false }
+        plannerDay(at: now, calendar: calendar) == calendar.startOfDay(for: day)
+    }
+
+    fileprivate func plannerDay(at now: Date, calendar: Calendar) -> Date? {
+        if status == "completed" { return TaskCompletionPlacement.day(for: self, calendar: calendar) }
+        return status == "pending" ? placementDay(at: now, calendar: calendar) : nil
+    }
+
+    internal func placementDay(at now: Date, calendar: Calendar) -> Date? {
+        guard let date = plannerDate(calendar: calendar)?.date else { return nil }
         let today = calendar.startOfDay(for: now)
         let original = calendar.startOfDay(for: date)
-        return max(today, original) == calendar.startOfDay(for: day)
+        return max(today, original)
     }
 
     private func dateAttribute(_ name: String) -> Date? {
@@ -109,6 +117,26 @@ public extension TaskDraft {
 }
 
 public extension TaskManager {
+    func taskDays(in interval: DateInterval, records: [TaskRecord]) -> Set<Date> {
+        let instant = now()
+        var days = Set<Date>()
+        for task in records {
+            if let day = task.plannerDay(at: instant, calendar: calendar), day >= interval.start, day < interval.end {
+                days.insert(day)
+            }
+        }
+        let start = max(interval.start, calendar.startOfDay(for: instant))
+        if start < interval.end {
+            let future = DateInterval(start: start, end: interval.end)
+            for ghost in TaskGhostOccurrence.project(in: future, calendar: calendar, records: records, firstPerDay: true) {
+                if let date = ghost.task.plannerDate(calendar: calendar)?.date {
+                    days.insert(calendar.startOfDay(for: date))
+                }
+            }
+        }
+        return days
+    }
+
     func rollOverUntimedScheduledTasks() async throws {
         let today = calendar.startOfDay(for: now())
         let candidates = try await replica.tasks()
