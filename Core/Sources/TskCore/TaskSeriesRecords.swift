@@ -9,20 +9,26 @@ struct TaskSeriesRecords {
         guard let template = records.first(where: { $0.id == id }) else { throw TaskManagementError.taskNotFound(id) }
         guard template.status == "recurring", template.attributes["parent"] == nil else { throw TaskManagementError.unsupportedTaskKind }
         let children = records.filter { UUID(uuidString: $0.attributes["parent"] ?? "") == id }
-        let mask = template.attributes["mask"].map { Array($0.utf8) }
-        if let mask, !mask.allSatisfy({ [45, 87, 43, 88].contains($0) }) { throw TaskSeriesMetadataError.invalidSeries }
+        let statuses = try template.attributes["mask"]?.map { marker in
+            switch marker {
+            case "-", "W": return "pending"
+            case "+": return "completed"
+            case "X": return "deleted"
+            default: throw TaskSeriesMetadataError.invalidSeries
+            }
+        }
         var positions = Set<Int>()
         var affected: [TaskRecord] = []
         for child in children {
             guard let index = child.occurrenceIndex,
-                  let mask, index < mask.count, positions.insert(index).inserted else { throw TaskSeriesMetadataError.invalidSeries }
-            switch child.status {
-            case "pending":
-                guard [45, 87].contains(mask[index]), let due = child.deadline else { throw TaskSeriesMetadataError.invalidSeries }
+                  let statuses, index < statuses.count, positions.insert(index).inserted else { throw TaskSeriesMetadataError.invalidSeries }
+            let expected = statuses[index]
+            guard child.status == expected else {
+                throw TaskSeriesMetadataError.statusMismatch(position: index + 1, actual: child.status, expected: expected)
+            }
+            if child.status == "pending" {
+                guard let due = child.deadline else { throw TaskSeriesMetadataError.invalidSeries }
                 if due >= cutoff { affected.append(child) }
-            case "completed": guard mask[index] == 43 else { throw TaskSeriesMetadataError.invalidSeries }
-            case "deleted": guard mask[index] == 88 else { throw TaskSeriesMetadataError.invalidSeries }
-            default: throw TaskSeriesMetadataError.invalidSeries
             }
         }
         self.template = template

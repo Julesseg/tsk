@@ -15,12 +15,15 @@ public struct TaskSeriesMetadataPreview: Sendable {
 public enum TaskSeriesMetadataError: Error, LocalizedError, Sendable {
     case stalePreview
     case invalidSeries
+    case statusMismatch(position: Int, actual: String, expected: String)
     case unsupportedField(String)
 
     public var errorDescription: String? {
         switch self {
         case .stalePreview: "Tasks changed after this preview. Preview the series again before saving."
         case .invalidSeries: "The series contains inconsistent links, dates, or bookkeeping. No tasks were changed."
+        case .statusMismatch(let position, let actual, let expected):
+            "Occurrence \(position) is \(actual), but the template marks it as \(expected). Sync and try again. If the mismatch remains, check the series in Taskwarrior. No tasks were changed."
         case .unsupportedField(let name): "The \(name) field is not part of series metadata. Use its dedicated action."
         }
     }

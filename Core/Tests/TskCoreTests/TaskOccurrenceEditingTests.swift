@@ -153,3 +153,23 @@ import Testing
     #expect(later.attributes["scheduled"] == "500")
     #expect(later.attributes[rollover] == "500")
 }
+
+@Test func seriesEditIdentifiesCompletedHistoryStillMarkedPendingWithoutWriting() async throws {
+    let parent = UUID()
+    let template = TaskRecord(id: parent, attributes: ["status": "recurring", "mask": "++--"])
+    let history = TaskRecord(id: UUID(), attributes: ["status": "completed", "parent": parent.uuidString, "imask": "2", "due": "100"])
+    let selected = TaskRecord(id: UUID(), attributes: ["status": "pending", "parent": parent.uuidString, "imask": "3", "due": "200", "description": "Original"])
+    let replica = OccurrenceReplica(records: [template, history, selected])
+    let manager = TaskManager(replica: replica)
+    var draft = TaskRowDraft(task: selected)
+    draft.taskDraft.description = "Revised"
+    do {
+        _ = try await manager.updateRow(draft, includingFollowingOccurrences: true)
+        Issue.record("Expected a status mismatch")
+    } catch {
+        #expect(error.localizedDescription.contains("Occurrence 3 is completed"))
+        #expect(error.localizedDescription.contains("template marks it as pending"))
+        #expect(error.localizedDescription.contains("Sync"))
+    }
+    #expect(await replica.batches == 0)
+}

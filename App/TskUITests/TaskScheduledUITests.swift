@@ -38,7 +38,7 @@ final class TaskScheduledUITests: XCTestCase {
         touchScheduledSlot(second, app: app)
         let selection = app.buttons["task-selection-apply"]
         XCTAssertEqual(selection.label, "2 selected")
-        drag(moving, to: neighbor, verticalFraction: 1.5, app: app)
+        drag(moving, to: neighbor, verticalFraction: 3.5, app: app)
         assertDragProof(app, lastCrossed: target, draggedIDs: [first, second])
         XCTAssertLessThan(neighbor.frame.midY, moving.frame.midY)
         XCTAssertLessThan(moving.frame.midY, partner.frame.midY)
