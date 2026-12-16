@@ -12,13 +12,21 @@ public struct TaskGhostOccurrence: Equatable, Identifiable, Sendable {
 
     static func project(on day: Date, at now: Date, calendar: Calendar, records: [TaskRecord]) -> [Self] {
         guard let interval = calendar.dateInterval(of: .day, for: day), interval.start >= calendar.startOfDay(for: now) else { return [] }
+        return project(in: interval, calendar: calendar, records: records, firstPerDay: false).sorted {
+            if TaskPlannerOrder.precedes($0.task, $1.task, on: interval.start, calendar: calendar) { return true }
+            if TaskPlannerOrder.precedes($1.task, $0.task, on: interval.start, calendar: calendar) { return false }
+            return $0.id.position < $1.id.position
+        }
+    }
+
+    static func project(in interval: DateInterval, calendar: Calendar, records: [TaskRecord], firstPerDay: Bool) -> [Self] {
         var occupied: [UUID: Set<Int>] = [:]
         for task in records {
             if let parent = task.attributes["parent"].flatMap(UUID.init(uuidString:)), let position = task.occurrenceIndex {
                 occupied[parent, default: []].insert(position)
             }
         }
-        let ghosts = records.flatMap { template -> [Self] in
+        return records.flatMap { template -> [Self] in
             guard template.status == "recurring", !template.isOccurrence,
                   template.attributes["rtype"].map({ $0 == "periodic" }) != false,
                   let first = template.deadline, TaskRecurrenceSchedule.valid(first),
@@ -60,17 +68,21 @@ public struct TaskGhostOccurrence: Equatable, Identifiable, Sendable {
                         }
                     }
                     ghosts.append(Self(id: ID(templateID: template.id, position: position), task: task, template: template))
+                    if firstPerDay, let step = schedule.fixedSeconds,
+                       let end = calendar.dateInterval(of: .day, for: due.addingTimeInterval(offset))?.end {
+                        let count = max(1, ceil(end.timeIntervalSince(due.addingTimeInterval(offset)) / step))
+                        let next = due.addingTimeInterval(count * step)
+                        if let until, next.addingTimeInterval(-step) > until { break }
+                        position += Int(count)
+                        due = next
+                        continue
+                    }
                 }
                 guard until.map({ due <= $0 }) != false, let next = try? schedule.next(due), next > due else { break }
                 due = next
                 position += 1
             }
             return ghosts
-        }
-        return ghosts.sorted {
-            if TaskPlannerOrder.precedes($0.task, $1.task, on: interval.start, calendar: calendar) { return true }
-            if TaskPlannerOrder.precedes($1.task, $0.task, on: interval.start, calendar: calendar) { return false }
-            return $0.id.position < $1.id.position
         }
     }
 

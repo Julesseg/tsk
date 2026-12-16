@@ -18,6 +18,16 @@ import Testing
     let replica = OccurrenceReplica(records: [template, moved])
     let manager = TaskManager(replica: replica, now: { clock }, calendar: calendar)
 
+    let completed = TaskRecord(id: UUID(), attributes: ["status": "completed", "tsk_completion_page": TaskCompletionPlacement.dayKey(day(-1), calendar: calendar)])
+    let overdue = TaskRecord(id: UUID(), attributes: ["status": "pending", "due": "1796500000"])
+    let days = await manager.taskDays(in: DateInterval(start: day(-2), end: day(25)), records: [template, moved, completed, overdue])
+    #expect(days == [day(-1), day(0), day(3), day(11), day(18)])
+
+    let hourly = TaskRecord(id: UUID(), attributes: ["status": "recurring", "due": "1796601600", "recur": "1h", "until": "1796684400"])
+    let interval = DateInterval(start: clock, end: day(3))
+    #expect(await manager.taskDays(in: interval, records: [hourly]) == [clock, day(1)])
+    #expect(await manager.plannerDay(on: clock, in: [hourly]).ghostOccurrences.count == 24)
+
     #expect(try await manager.dayPageSnapshot(on: day(3)).tasks == [moved])
     #expect(try await manager.dayPageSnapshot(on: day(4)).ghostOccurrences.isEmpty)
     let previews = try await manager.dayPageSnapshot(on: day(11)).ghostOccurrences
