@@ -133,6 +133,7 @@ struct TaskListView: View {
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
         .environment(\.taskSelectionScope, selectionScope)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: store.rowAnimationGeneration)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: store.completionFeedback.removingIDs(context: store.completionContext))
         .environment(\.defaultMinListRowHeight, 0)
         .listStyle(.plain)
