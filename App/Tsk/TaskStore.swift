@@ -29,12 +29,14 @@ final class TaskStore {
         guard taskDrag == nil, selectedTaskIDs.isEmpty, !isSelectionPressActive, rowEditing == nil, !isSaving else { return }
         if !isDayPage { selectWorkspaceView(.today) }
         let nextDay = Calendar.autoupdatingCurrent.startOfDay(for: day)
-        if displayedDay != nextDay {
+        let changesDay = displayedDay != nextDay
+        plannerDay = Calendar.autoupdatingCurrent.isDate(nextDay, inSameDayAs: currentDate) ? nil : nextDay
+        if changesDay {
             tasks = cachedPage?.tasks ?? []
             ghostOccurrences = cachedPage?.ghostOccurrences ?? []
             awaitingDaySnapshot = cachedPage == nil ? nextDay : nil
+            loadedContext = cachedPage == nil ? nil : completionContext
         }
-        plannerDay = Calendar.autoupdatingCurrent.isDate(nextDay, inSameDayAs: currentDate) ? nil : nextDay
         captureConfirmation = nil
     }
 
@@ -90,6 +92,7 @@ final class TaskStore {
         query = destination.view.query
         navigationTitle = destination.title
         tasks = destination.snapshot.listTasks
+        loadedContext = completionContext
         allTasks = destination.snapshot.allTasks
         availableProjects = destination.snapshot.projects
         nextFilterEvaluation = destination.snapshot.nextEvaluation
@@ -282,6 +285,15 @@ final class TaskStore {
                                    context: completionContext, tasks: visibleTasks, ghosts: visibleGhostOccurrences, now: currentDate)
     }
     private var reloadGeneration = 0
+    @ObservationIgnored private var loadedContext: TaskCompletionFeedback.Context?
+    private(set) var rowAnimationGeneration = 0
+
+    private var visibleRowIDs: [TaskPlannerDay.Row.ID] {
+        let ghosts = visibleGhostOccurrences
+        if ghosts.isEmpty { return visibleTasks.map { .task($0.id) } }
+        return TaskPlannerDay(tasks: visibleTasks, ghostOccurrences: ghosts).rows(on: displayedDay).map(\.id)
+    }
+
     var nextFilterEvaluation: Date?
     var filterRefreshGeneration = 0
 
@@ -362,8 +374,11 @@ final class TaskStore {
             if let requestedDay { snapshot = try await manager.dayPageSnapshot(on: requestedDay) }
             else { snapshot = try await manager.viewSnapshot(query: requestedQuery, project: requestedProject) }
             guard generation == reloadGeneration, query == requestedQuery, projectSelection == requestedProject, (isDayPage ? displayedDay : nil) == requestedDay else { return }
+            let previousRows = loadedContext == completionContext && !isSaving ? visibleRowIDs : nil
             tasks = linkedTaskID.map { id in snapshot.listTasks.filter { $0.id == id } } ?? snapshot.listTasks
             ghostOccurrences = snapshot.ghostOccurrences
+            loadedContext = completionContext
+            if let previousRows, previousRows != visibleRowIDs { rowAnimationGeneration += 1 }
             if isSelectingTasks, !isSelectionGestureActive {
                 selectedTaskIDs.formIntersection(tasks.lazy.filter(\.canComplete).map(\.id))
             }

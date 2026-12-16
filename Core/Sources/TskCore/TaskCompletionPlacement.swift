@@ -9,12 +9,10 @@ internal enum TaskCompletionPlacement {
     }
 
     static func page(for task: TaskRecord, at instant: Date, calendar: Calendar) -> String? {
-        guard let date = task.plannerDate(calendar: calendar)?.date else { return nil }
-        return dayKey(max(calendar.startOfDay(for: date), calendar.startOfDay(for: instant)), calendar: calendar)
+        task.placementDay(at: instant, calendar: calendar).map { dayKey($0, calendar: calendar) }
     }
 
-    static func includes(_ task: TaskRecord, day: Date, calendar: Calendar) -> Bool {
-        let key = dayKey(day, calendar: calendar)
+    static func day(for task: TaskRecord, calendar: Calendar) -> Date? {
         if let stored = task.attributes[attribute], stored.hasPrefix("v1:") {
             let parts = stored.split(separator: ":", omittingEmptySubsequences: false)
             if parts.count == 5,
@@ -23,10 +21,10 @@ internal enum TaskCompletionPlacement {
                let month = Int(parts[3]), (1...13).contains(month),
                let day = Int(parts[4]), (1...31).contains(day),
                let date = calendar.date(from: DateComponents(era: era, year: year, month: month, day: day)),
-               dayKey(date, calendar: calendar) == stored { return stored == key }
+               dayKey(date, calendar: calendar) == stored { return calendar.startOfDay(for: date) }
         }
-        guard let end = planningDate(task.attributes["end"]) else { return false }
-        return page(for: task, at: end, calendar: calendar) == key
+        guard let end = planningDate(task.attributes["end"]) else { return nil }
+        return task.placementDay(at: end, calendar: calendar)
     }
 }
 
