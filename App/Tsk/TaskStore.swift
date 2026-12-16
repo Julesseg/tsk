@@ -48,9 +48,9 @@ final class TaskStore {
 
     private var linkedTaskID: UUID?
     var projectSelection: TaskProjectSelection = .all
-    private(set) var workspaceProjects: [ProjectTreeRow] = []
+    private(set) var workspaceProjects = ProjectTree([])
     var availableProjects: [String] = [] {
-        didSet { workspaceProjects = ProjectTreeRow.activeProjects(availableProjects) }
+        didSet { workspaceProjects = ProjectTree(availableProjects) }
     }
     var error: String?
     private var taskActionPanels: Set<UUID> = []

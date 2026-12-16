@@ -28,7 +28,7 @@ struct TaskDaySheetSuspended: PreferenceKey {
     let workspace: Binding<WorkspaceView>?
     let capture: () -> Void
 
-    static func menu(_ workspace: Binding<WorkspaceView>, projects: [ProjectTreeRow]) -> some View {
+    static func menu(_ workspace: Binding<WorkspaceView>, projects: ProjectTree) -> some View {
         Menu {
             Section("Projects") {
                 projectChoices(projects) { workspace.wrappedValue = .project($0) }
@@ -46,8 +46,17 @@ struct TaskDaySheetSuspended: PreferenceKey {
         .accessibilityIdentifier("workspace-menu")
     }
 
-    @ViewBuilder static func projectChoices(_ projects: [ProjectTreeRow], select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
+    @ViewBuilder static func projectChoices(_ projects: ProjectTree, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
         Button("No project") { select(nil) }
+        projectRows(projects.active, select: select)
+        if !projects.archived.isEmpty {
+            Menu("Archived projects", systemImage: "archivebox") {
+                projectRows(projects.archived, select: select)
+            }
+        }
+    }
+
+    private static func projectRows(_ projects: [ProjectTreeRow], select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
         ForEach(projects) { row in
             let name = row.name.isEmpty ? "." : row.name
             Button(String(repeating: " ", count: row.depth) + name) {

@@ -86,14 +86,43 @@ import Testing
 
 @Test func workspaceProjectTreeGroupsPathsAndKeepsHistoricalProjectsSelectable() async throws {
     let manager = TaskManager(replica: TestReplica())
-    for name in ["app.tsk.ios", "app-other", "app.tsk", "archive.old", "archive2", "app.tsk.history"] {
+    for name in ["app.tsk.ios", "app-other", "app.tsk", "archive.old", "archive.old.trip", "archive2", "app.tsk.history"] {
         let task = try await manager.create(TaskDraft(description: name, attributes: ["project": name]))
         if name == "app.tsk.history" { _ = try await manager.complete(id: task.id) }
     }
-    let rows = ProjectTreeRow.activeProjects(try await manager.projects())
+    let tree = ProjectTree(try await manager.projects())
+    let rows = tree.active
     #expect(rows.map(\.path.rawValue) == ["app", "app.tsk", "app.tsk.history", "app.tsk.ios", "app-other", "archive2"])
+    #expect(tree.archived.map(\.path.rawValue) == ["archive.old", "archive.old.trip"])
+    #expect(tree.archived.map(\.name) == ["old", "trip"])
+    #expect(tree.archived.map(\.depth) == [0, 1])
     #expect(rows.map(\.depth) == [0, 1, 2, 2, 0, 0])
     #expect(rows.map(\.isProject) == [false, true, true, true, true, true])
+}
+
+@Test func archivingAProjectKeepsScheduledWorkInThePlanner() async throws {
+    let day = Date(timeIntervalSince1970: 1792144800)
+    let project = "training.valencia_marathon"
+    let task = TaskRecord(id: UUID(), attributes: ["project": project, "status": "pending", "description": "Run",
+                                                 "scheduled": "1792144800", "due": "1792231200"])
+    let manager = TaskManager(replica: OccurrenceReplica(records: [task]), now: { day })
+
+    let archived = try #require(ProjectArchive.archivedPath(project))
+    #expect(archived == "archive.training.valencia_marathon")
+    try await manager.renameProject(project, to: archived)
+    let run = try #require(try await manager.dayPage(on: day).first { $0.id == task.id })
+    #expect(run.project == archived)
+    #expect(run.status == "pending")
+    #expect(run.attributes["scheduled"] == "1792144800")
+    #expect(run.attributes["due"] == "1792231200")
+    #expect(ProjectArchive.restoredPath(archived) == project)
+}
+
+@Test func archiveRootAndImportedPathsKeepTheirExactMeaning() {
+    #expect(ProjectArchive.archivedPath("archive") == nil)
+    #expect(ProjectArchive.restoredPath("archive.archive.old") == "archive.old")
+    #expect(ProjectTree(["archive."]).archived.map(\.path.rawValue) == ["archive."])
+    #expect(ProjectArchive.restoredPath("archive.") == "")
 }
 
 @Test func renamingAProjectMovesItsExactPathAndDescendantsWithoutChangingTaskState() async throws {
@@ -126,7 +155,7 @@ import Testing
     #expect(try await manager.task(id: task.id).attributes == ["status": "pending", "description": "Parent", "modified": "200"])
     #expect(try await manager.task(id: history.id).attributes == ["status": "completed", "end": "100", "modified": "200"])
     #expect(try await manager.task(id: child.id) == child)
-    let tree = ProjectTreeRow.activeProjects(try await manager.projects())
+    let tree = ProjectTree(try await manager.projects()).active
     #expect(tree.map(\.path.rawValue) == ["work", "work.tasks", "work.tasks.ios"])
     #expect(tree.map(\.isProject) == [false, false, true])
 }
