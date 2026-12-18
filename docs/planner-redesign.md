@@ -69,6 +69,8 @@ Project views show all unfinished members, including scheduled tasks.
 
 The project page’s options menu edits the full project path to rename or move its branch. Deleting a project clears its path from directly assigned tasks without deleting the tasks or changing any subproject path. Both actions include retained task history and synchronize with other clients.
 
+Archive moves the branch under `archive.`. Restore removes one leading `archive.`. Both use the same synced rename. The literal project `archive` has no Archive action because moving it would also move every archived branch. Archived projects appear in a single submenu at the bottom of the project menu. Projects with only completed tasks stay in the main menu until archived. Scheduled tasks keep their planner dates and remain visible there.
+
 | Capture context | Default Scheduled | Default project |
 | --- | --- | --- |
 | Today or future day page | Displayed day, untimed | None |

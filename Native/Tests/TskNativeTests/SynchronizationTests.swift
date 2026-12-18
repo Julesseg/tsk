@@ -32,7 +32,7 @@ import TskNative
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["TSK_SYNC_TEST_URL"] != nil))
-func projectRenameAndDeletionSyncCurrentTasksAndHistoryBetweenReplicas() async throws {
+func projectChangesSyncCurrentTasksAndHistoryBetweenReplicas() async throws {
     let environment = ProcessInfo.processInfo.environment
     let client = try #require(environment["TSK_SYNC_TEST_CLIENT_ID"].flatMap(UUID.init(uuidString:)))
     let configuration = try SyncConfiguration(serverURL: try #require(environment["TSK_SYNC_TEST_URL"]), clientID: client,
@@ -41,7 +41,8 @@ func projectRenameAndDeletionSyncCurrentTasksAndHistoryBetweenReplicas() async t
     defer { try? FileManager.default.removeItem(at: directory) }
     let manager = TaskManager(replica: TaskChampionReplica(directory: directory.appendingPathComponent("source")))
     let peer = TaskManager(replica: TaskChampionReplica(directory: directory.appendingPathComponent("peer")))
-    let parent = try await manager.create(TaskDraft(description: "Parent", attributes: ["project": "app.tsk"]))
+    let root = try await manager.create(TaskDraft(description: "Root", attributes: ["project": "app"]))
+    let parent = try await manager.create(TaskDraft(description: "Parent", attributes: ["project": "app.tsk", "scheduled": "1792144800"]))
     let child = try await manager.create(TaskDraft(description: "Child", attributes: ["project": "app.tsk.ios"]))
     let sibling = try await manager.create(TaskDraft(description: "Sibling", attributes: ["project": "app.tsktools"]))
     let historical = try await manager.create(TaskDraft(description: "History", attributes: ["project": "app.tsk", "opaque": "retained"]))
@@ -49,6 +50,26 @@ func projectRenameAndDeletionSyncCurrentTasksAndHistoryBetweenReplicas() async t
     _ = try await manager.synchronize(using: configuration)
     _ = try await peer.synchronize(using: configuration)
     #expect(try await peer.task(id: historical.id).project == "app.tsk")
+
+    let archived = try #require(ProjectArchive.archivedPath("app.tsk"))
+    let restored = try #require(ProjectArchive.restoredPath(archived))
+    for (source, destination, expected) in [("app.tsk", archived, "archive.app.tsk"), (archived, restored, "app.tsk")] {
+        try await manager.renameProject(source, to: destination)
+        _ = try await manager.synchronize(using: configuration)
+        _ = try await peer.synchronize(using: configuration)
+        #expect(try await peer.task(id: root.id) == root)
+        #expect(try await peer.task(id: sibling.id) == sibling)
+        let current = try await peer.task(id: parent.id)
+        #expect(current.project == expected)
+        #expect(current.status == "pending")
+        #expect(current.attributes["scheduled"] == "1792144800")
+        #expect(try await peer.task(id: child.id).project == expected + ".ios")
+        let history = try await peer.task(id: completed.id)
+        #expect(history.project == expected)
+        #expect(history.status == "completed")
+        #expect(history.attributes["end"] == completed.attributes["end"])
+        #expect(history.attributes["opaque"] == "retained")
+    }
 
     try await manager.renameProject("app.tsk", to: "work.tasks")
     _ = try await manager.synchronize(using: configuration)
@@ -73,7 +94,7 @@ func projectRenameAndDeletionSyncCurrentTasksAndHistoryBetweenReplicas() async t
     #expect(clearedHistory.attributes["opaque"] == "retained")
     #expect(try await peer.task(id: child.id).project == "work.tasks.ios")
     #expect(try await peer.task(id: sibling.id) == sibling)
-    #expect(try await peer.projects() == ["app.tsktools", "work.tasks.ios"])
+    #expect(try await peer.projects() == ["app", "app.tsktools", "work.tasks.ios"])
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["TSK_SYNC_TEST_URL"] != nil))

@@ -443,6 +443,16 @@ struct ContentView: View {
                         projectName = project
                         projectAction = .rename(project)
                     }
+                    if let restored = ProjectArchive.restoredPath(project) {
+                        Button("Restore", systemImage: "arrow.uturn.backward") {
+                            changeProject(project, to: restored)
+                        }
+                        .disabled(restored.isEmpty)
+                    } else if let archived = ProjectArchive.archivedPath(project) {
+                        Button("Archive", systemImage: "archivebox") {
+                            changeProject(project, to: archived)
+                        }
+                    }
                     Button("Delete project…", systemImage: "trash", role: .destructive) {
                         projectAction = .delete(project)
                     }
