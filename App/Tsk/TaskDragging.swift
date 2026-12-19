@@ -17,8 +17,6 @@ struct TaskCalendarDropTargetsKey: PreferenceKey {
 struct TaskNativeDrag: UIViewRepresentable {
     let store: TaskStore
     let scope: TaskSelectionScope
-    let rows: [TaskSelectionRow]
-    let eventTargets: [TaskCalendarDropTarget]
     let reduceMotion: Bool
 
     func makeUIView(context: Context) -> Anchor { Anchor() }
@@ -28,25 +26,28 @@ struct TaskNativeDrag: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.store = store
         coordinator.reduceMotion = reduceMotion
-        coordinator.eventTargets = eventTargets
-        coordinator.updateRows(rows)
-        view.resolve = { [weak coordinator, weak scope, weak store] in coordinator?.attach(to: store?.taskDragContext == nil ? nil : scope?.list) }
+        coordinator.eventTargets = scope.events
+        coordinator.updateRows(scope.rows)
+        scope.dragAnchor = view
+        view.coordinator = coordinator
+        view.scope = store.taskDragContext == nil ? nil : scope
         view.resolveAfterUpdate()
     }
 
     static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {
-        view.resolve = nil
+        view.coordinator = nil
         coordinator.detach()
     }
 
     final class Anchor: UIView {
-        var resolve: (() -> Void)?
+        weak var coordinator: Coordinator?
+        weak var scope: TaskSelectionScope?
         override func didMoveToWindow() { super.didMoveToWindow(); resolveAfterUpdate() }
 
         func resolveAfterUpdate() {
             Task { @MainActor [weak self] in
                 guard let self, window != nil else { return }
-                resolve?()
+                coordinator?.attach(to: scope?.list)
             }
         }
     }

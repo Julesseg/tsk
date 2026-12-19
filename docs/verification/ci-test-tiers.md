@@ -59,14 +59,20 @@ bash scripts/run-ui-tests.sh "$SIMULATOR_UDID" -project App/Tsk.xcodeproj -schem
 The test seeds 27 tasks and enables animations. It measures scrolling, paging,
 expanding and collapsing the date pill, sweep selection, and opening and closing
 the Scheduled picker three times each. Set `TEST_RUNNER_TSK_PLANNER_NAVIGATION_BENCHMARK=1` to measure only
-page swipes and the date pill, with five repetitions each. Its Debug-only
-display link requests 60 Hz on the app's main thread.
+page swipes and the date pill, with five repetitions each. For the
+[planner animation comparison](issue-137-planner-animations.md), set
+`TEST_RUNNER_TSK_PLANNER_ROW_BENCHMARK=1` instead. This runs scrolling, paging,
+row expansion, outside-tap collapse, completion and native drag three times each.
+The Debug-only display link requests 60 Hz on the app's main thread.
 For each interaction, `PLANNER-FRAMES` prints the elapsed time, count of
 intervals longer than 25 ms, sum of their time beyond 17 ms (`excessMs`), and
 longest such interval. The full windows include XCTest input, accessibility
 queries and settling. `touchExcessMs` counts the same excess time within UIKit
 touch intervals and the 350 ms following each release. Overlapping windows
-count once. Compare medians per interaction. Use a physical-device
+count once. `touchMaxMs` is the longest complete interval whose excess overlaps
+one of those windows. Completion uses 2100 ms to include delayed feedback.
+Native drag takes over the touch at lift, so only full-window values are
+reported for drag. Compare medians per interaction. Use a physical-device
 Animation Hitches trace to evaluate frames presented on a ProMotion display.
 
 Hardware keyboard commands, their dedicated UI suite and native HID tooling,

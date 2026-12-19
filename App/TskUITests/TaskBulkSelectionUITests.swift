@@ -19,6 +19,8 @@ import XCTest
         let app = try launch(animationsEnabled: true, plannerSlots: true)
         let firstRow = app.buttons["task-" + first]
         let thirdRow = app.buttons["task-" + third]
+        XCTAssertEqual(firstRow.label, "Carried timed work, Work")
+        XCTAssertEqual(thirdRow.label, "Overdue deadline only, Deadline Yesterday")
         let firstSlot = scheduledSlot(first, app: app)
         let count = app.buttons["task-selection-apply"]
         let list = app.collectionViews["task-list"]
@@ -129,7 +131,7 @@ import XCTest
         let probe = app.descendants(matching: .any)["planner-frame-probe"].firstMatch
         XCTAssertTrue(probe.exists)
         func now() -> Int { Int((CACurrentMediaTime() * 1000).rounded()) }
-        func record(_ name: String, _ action: () -> Void) throws {
+        func record(_ name: String, afterRelease: Int? = 350, _ action: () -> Void) throws {
             let start = now()
             action()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
@@ -145,30 +147,39 @@ import XCTest
                 (start...end).contains(samples[index]) ? samples[index + 1] : nil
             }
             let excess = gaps.reduce(0) { $0 + $1 - 17 }
+            let summary = "PLANNER-FRAMES \(name) elapsed=\(end - start) gaps=\(gaps.count) excessMs=\(excess) maxMs=\(gaps.max() ?? 0)"
+            guard let afterRelease else { print(summary); return }
             var touchWindows: [Range<Int>] = []
             for index in stride(from: 0, to: touches.count, by: 2) where (start..<end).contains(touches[index]) {
                 let lower = max(touches[index], touchWindows.last?.upperBound ?? start)
-                let upper = min(end, touches[index + 1] + 350)
+                let upper = min(end, touches[index + 1] + afterRelease)
                 if lower < upper { touchWindows.append(lower..<upper) }
             }
             XCTAssertFalse(touchWindows.isEmpty)
             var touchExcess = 0
+            var touchMax = 0
             for index in stride(from: 1, to: samples.count, by: 2) {
                 let late = (samples[index] - samples[index + 1] + 17)..<samples[index]
-                for window in touchWindows { touchExcess += late.clamped(to: window).count }
+                for window in touchWindows where late.overlaps(window) {
+                    touchExcess += late.clamped(to: window).count
+                    touchMax = max(touchMax, samples[index + 1])
+                }
             }
-            print("PLANNER-FRAMES \(name) elapsed=\(end - start) gaps=\(gaps.count) excessMs=\(excess) touchExcessMs=\(touchExcess) maxMs=\(gaps.max() ?? 0)")
+            print("\(summary) touchExcessMs=\(touchExcess) touchMaxMs=\(touchMax)")
         }
 
         let firstRow = app.buttons["task-" + first]
         let navigationOnly = ProcessInfo.processInfo.environment["TSK_PLANNER_NAVIGATION_BENCHMARK"] == "1"
-        for _ in 0..<(navigationOnly ? 5 : 3) {
+        let measureRows = !navigationOnly && ProcessInfo.processInfo.environment["TSK_PLANNER_ROW_BENCHMARK"] == "1"
+        for iteration in 0..<(navigationOnly ? 5 : 3) {
             if !navigationOnly {
                 let top = firstRow.frame.minY
+                let lower = list.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.7))
+                let upper = lower.withOffset(CGVector(dx: 0, dy: -240))
                 try record("scroll") {
-                    list.swipeUp()
+                    lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.2)
                     XCTAssertTrue(!firstRow.exists || firstRow.frame.minY < top - 4, "The scroll sample must move the list")
-                    list.swipeDown()
+                    upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0)
                 }
                 XCTAssertTrue(scheduledSlot(first, app: app).isHittable)
             }
@@ -178,6 +189,31 @@ import XCTest
                 assertPlannerDay(String(Int(nextDay.timeIntervalSince1970)), app: app)
                 center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 155, dy: 0)), withVelocity: .fast, thenHoldForDuration: 0)
                 assertPlannerDay(day, app: app)
+            }
+            if measureRows {
+                try record("expand") { firstRow.tap() }
+                XCTAssertTrue(app.descendants(matching: .any)["task-row-editor"].firstMatch.waitForExistence(timeout: 5))
+                try record("collapse") { closeTaskRow(app) }
+                XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+
+                let id = timedID(10 + iteration)
+                try record("complete", afterRelease: 2100) {
+                    app.buttons["complete-task-row-" + id].tap()
+                    RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.6))
+                }
+                XCTAssertTrue(app.buttons["completed-task-row-" + id].waitForExistence(timeout: 5))
+
+                let moving = app.buttons["task-" + timedID(5 + iteration)]
+                let neighbor = app.buttons["task-" + timedID(8)]
+                XCTAssertLessThan(moving.frame.midY, neighbor.frame.midY)
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let from = origin.withOffset(CGVector(dx: moving.frame.midX, dy: moving.frame.midY))
+                let to = origin.withOffset(CGVector(dx: neighbor.frame.midX, dy: neighbor.frame.maxY))
+                try record("drag", afterRelease: nil) {
+                    from.press(forDuration: 1, thenDragTo: to, withVelocity: 80, thenHoldForDuration: 0.5)
+                }
+                XCTAssertGreaterThan(moving.frame.midY, neighbor.frame.midY)
+                continue
             }
             try record("pill") {
                 let start = pill.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -200,6 +236,10 @@ import XCTest
             XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
             app.buttons["cancel-task-selection"].tap()
         }
+    }
+
+    private func timedID(_ index: Int) -> String {
+        String(format: "A0000000-0000-0000-0000-%012d", index)
     }
 
     private func selectPair(_ app: XCUIApplication) {
@@ -243,7 +283,7 @@ import XCTest
             add("A0000000-0000-0000-0000-000000000004", ["description": "Untimed today", "status": "pending", "scheduled": timestamp(day)])
             add("A0000000-0000-0000-0000-000000000027", ["description": "Deadline only today", "status": "pending", "due": timestamp(day.addingTimeInterval(72_000))])
             for index in 5...26 {
-                add(String(format: "A0000000-0000-0000-0000-%012d", index), [
+                add(timedID(index), [
                     "description": "Timed work \(index - 4)", "status": "pending", "scheduled": timestamp(day.addingTimeInterval(36_000 + Double(index * 60)))
                 ])
             }
