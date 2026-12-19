@@ -41,7 +41,6 @@ struct TaskRowEditor: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredActionsHeight = $0 }
         }
         .frame(height: editing.revealProgress * min(measuredContentHeight + measuredActionsHeight, availableHeight), alignment: .top)
-        .disabled(editing.isSaving || store.isSaving)
         .clipped()
         .buttonStyle(.borderless)
         .alert("Save occurrence edits", isPresented: Binding(
@@ -60,7 +59,7 @@ struct TaskRowEditor: View {
         .task(id: measuredContentHeight > 0) {
             guard measuredContentHeight > 0 else { return }
             await Task.yield()
-            guard !Task.isCancelled, !editing.isExpanded, !editing.isSaving else { return }
+            guard !Task.isCancelled, !editing.isExpanded, !editing.isAnimating, !editing.isSaving else { return }
             await editing.setExpanded(true, reduceMotion: reduceMotion)
         }
     }
@@ -104,6 +103,7 @@ private struct TaskRowEditorContent: View {
                 TaskRowPriorityButton(editing: editing, onActivate: onActivate)
                 VStack(alignment: .leading, spacing: 2) {
                     notes
+                        .disabled(editing.isSaving || store.isSaving)
                     project
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,11 +130,10 @@ private struct TaskRowEditorContent: View {
                 .modifier(TaskRowPickerPresentation(editing: editing, parameter: .repeatFrequency, value: frequency) {
                     TaskRowFrequencyPicker(store: store, editing: editing, frequency: frequency)
                 })
-                .disabled(template == nil || !editing.isExpanded)
+                .disabled(template == nil)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .disabled(editing.isSaving || store.isSaving)
     }
 
     private var firstLineReference: some View {
@@ -266,7 +265,9 @@ struct TaskRowPickerButton<Label: View>: View {
         .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter) {
             TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
         })
-        .disabled(editing.isSaving || !editing.isExpanded || !editing.isCapture && !editing.draft.canEdit)
+        .disabled(!editing.isCapture && !editing.draft.canEdit)
+        .allowsHitTesting(editing.isExpanded && !editing.isSaving)
+        .accessibilityHidden(!editing.isExpanded || editing.isSaving)
     }
 }
 

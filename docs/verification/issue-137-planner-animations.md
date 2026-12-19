@@ -24,6 +24,9 @@ with a controlled drag. The comparison includes all six samples per build.
 
 ## Main-thread callback gaps
 
+The revised build in this table corresponds to `78182cf7`. The row closing
+change described below came after these measurements.
+
 Each cell gives original → revised in milliseconds. Peak is the longest
 late callback interval overlapping the interaction as defined in the
 [benchmark](ci-test-tiers.md#measuring-planner-interactions). Range is the
@@ -55,7 +58,7 @@ content evaluations for one completion, 162 for reordering, and 109 gesture
 view evaluations on a scroll round trip. A diagnostic version passed only
 each row's own state into its content, kept dates with their page and sent
 geometry directly to the gesture handlers. Those counts fell to 5, 12 and 0,
-but callback timing was inconsistent. The final version also keeps the
+but callback timing was inconsistent. The measured version also keeps the
 original list identities and replaces a second SwiftUI hierarchy for each
 accessibility label with text carrying the same task information. The table
 uses builds without the counters. It measures the combined change.
@@ -65,3 +68,16 @@ their existing timing and Reduce Motion branches. The 491 ms completion
 outlier and the remaining pauses warrant physical iPhone profiling.
 These 60 Hz display-link samples cannot establish presented frames or
 ProMotion pacing. System Reduce Motion and spoken VoiceOver were not tested.
+
+## Row closing follow-up
+
+In `testRemovingScheduledKeepsEditorOpenUntilTaskLeavesToday`, the first
+close leaves the task unchanged. The second follows removal of its scheduled
+date. Recordings on the same simulator with animations enabled showed the
+time, tags, priority and project controls turning grey before the row shrank.
+With the fix, they kept their color until collapse began in both cases.
+The recordings show visual order only. Tap latency was not measured.
+
+An unchanged row now skips the save and list refresh. After a successful
+write, the row collapses while the list refreshes. The list keeps the row
+in place until both finish. A failed write leaves the draft open.

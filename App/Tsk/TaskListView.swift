@@ -301,13 +301,14 @@ private struct TaskListRowContent: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let editing {
+                let interactive = expanded && !editing.isSaving && !store.isSaving
                 TaskRowEditor(store: store, editing: editing, focusedNote: $focusedNote,
                               onActivate: activateRowControl)
                     .environment(\.taskRowAvailableHeight, max(44, availableHeight - headerHeight - 32))
                     .padding(.top, 8 * editing.revealProgress)
                     .modifier(TaskRowFade(editing: editing))
-                    .allowsHitTesting(expanded)
-                    .accessibilityHidden(!expanded)
+                    .allowsHitTesting(interactive)
+                    .accessibilityHidden(!interactive)
             }
         }
         .background {
@@ -327,7 +328,10 @@ private struct TaskListRowContent: View {
         .modifier(TaskSelectionRowFeedback(selected: selected))
         .opacity(lifted ? 0 : (checked ? 0.55 : ghost != nil ? 0.72 : 1))
         .onChange(of: expanded) { _, expanded in
-            if !expanded { titleFocused = false }
+            if !expanded {
+                titleFocused = false
+                focusedNote = nil
+            }
             else if editing?.isCapture == true { titleFocused = true }
         }
         .onChange(of: titleFocused || focusedNote != nil) { _, focused in

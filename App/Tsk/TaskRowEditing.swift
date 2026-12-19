@@ -108,7 +108,8 @@ final class TaskRowEditing {
     private func save(in store: TaskStore, reduceMotion: Bool, includingParameter: Bool, continueCapture: Bool) async -> Bool {
         guard store.rowEditing === self, !isSaving, !store.isSaving, isExpanded else { return false }
         if parameter != nil && !includingParameter { parameter = nil; return false }
-        if (!isCapture && !draft.canEdit) || (draft.ghost != nil && (try? draft.hasChanges) == false) {
+        if !isCapture, !draft.canEdit || (try? draft.hasChanges) == false {
+            if let error, store.error == error { store.error = nil }
             await collapse(in: store, reduceMotion: reduceMotion)
             return true
         }
@@ -120,10 +121,10 @@ final class TaskRowEditing {
                 await collapse(in: store, reduceMotion: reduceMotion)
                 return true
             }
-            let saved: TaskRecord?
+            let action: @Sendable (TaskManager) async throws -> TaskRecord
             if isCapture {
                 let creation = try draft.creationDraft(at: store.currentDate)
-                saved = await store.perform { try await $0.create(creation) }
+                action = { try await $0.create(creation) }
             } else {
                 let following: Bool
                 if draft.original.isOccurrence, try draft.hasSeriesChanges,
@@ -135,13 +136,18 @@ final class TaskRowEditing {
                 } else {
                     following = false
                 }
-                saved = await store.updateRow(draft, includingFollowingOccurrences: following)
+                action = { [draft] in try await $0.updateRow(draft, includingFollowingOccurrences: following) }
             }
+            let saved = await store.perform(whileReloading: { saved in
+                parameter = nil
+                guard !continueCapture else { return }
+                if draft.ghost == nil { savedTask = saved }
+                await setExpanded(false, reduceMotion: reduceMotion)
+            }, action)
             guard let saved else {
                 error = store.error
                 return false
             }
-            parameter = nil
             if continueCapture {
                 let currentTitle = draft.taskDraft.description
                 draft = store.makeCaptureDraft()
@@ -150,9 +156,8 @@ final class TaskRowEditing {
                 tasks = store.currentViewTasks
                 referenceDate = store.currentDate
                 error = nil
-            } else {
-                if draft.ghost == nil { savedTask = saved }
-                await collapse(in: store, reduceMotion: reduceMotion)
+            } else if store.rowEditing === self {
+                store.rowEditing = nil
             }
             if isCapture, !store.tasks.contains(where: { $0.id == saved.id }) {
                 store.confirmCapture(saved)
