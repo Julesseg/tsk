@@ -1,0 +1,32 @@
+[
+  {
+    "pr": 162,
+    "title": "perf(planner): reduce row updates during animated interactions",
+    "sha": "fe39701",
+    "time": "2026-12-19T00:52:01.865Z"
+  },
+  {
+    "pr": 161,
+    "title": "feat(workspace): archive and restore project branches",
+    "sha": "9943a37",
+    "time": "2026-12-16T18:17:56.701Z"
+  },
+  {
+    "pr": 160,
+    "title": "fix(recurrence): identify conflicting occurrence and template statuses",
+    "sha": "76f3840",
+    "time": "2026-12-16T10:31:41.140Z"
+  },
+  {
+    "pr": 159,
+    "title": "feat(planner): highlight days with tasks in the calendar sheet",
+    "sha": "ade054b",
+    "time": "2026-12-15T23:21:19.204Z"
+  },
+  {
+    "pr": 158,
+    "title": "feat(tasks): animate row changes when a task list refreshes",
+    "sha": "b859a6e",
+    "time": "2026-12-15T13:19:45.830Z"
+  }
+]
