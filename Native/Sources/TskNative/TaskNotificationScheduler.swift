@@ -56,10 +56,10 @@ public actor TaskNotificationScheduler: TaskPostCommitEffect {
         case .authorized, .provisional, .ephemeral:
             let pending = await center.pendingNotificationRequests()
             let plan = try await manager.notificationPlan(untimedTaskTime: UntimedTaskNotificationPreferences.time)
-            let deliveredIDs = plan.untimedTaskAlerts.isEmpty ? [] : await center.deliveredNotifications().map(\.request.identifier)
-            let changes = TaskNotificationRequests(notifications: plan.taskAlerts, untimedTaskAlerts: plan.untimedTaskAlerts,
-                                                   pending: pending, deliveredUntimedTaskIDs: Set(deliveredIDs))
+            let deliveredIDs = await center.deliveredNotifications().map(\.request.identifier)
+            let changes = TaskNotificationRequests(plan: plan, pending: pending, deliveredIDs: Set(deliveredIDs))
             if !changes.removals.isEmpty { center.removePendingNotificationRequests(withIdentifiers: changes.removals) }
+            if !changes.deliveredRemovals.isEmpty { center.removeDeliveredNotifications(withIdentifiers: changes.deliveredRemovals) }
             for request in changes.additions {
                 guard let trigger = request.trigger as? UNCalendarNotificationTrigger, trigger.nextTriggerDate() != nil else { continue }
                 do { try await center.add(request) }
