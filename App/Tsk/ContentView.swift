@@ -552,11 +552,20 @@ struct TaskRowDismissalOverlay: View {
                     let origin = geometry.frame(in: .global).origin
                     let bounds = editing.bounds.offsetBy(dx: -origin.x, dy: -origin.y)
                     let viewport = editing.viewport.offsetBy(dx: -origin.x, dy: -origin.y)
-                    Path { path in
-                        path.addRect(CGRect(origin: .zero, size: geometry.size))
-                        path.addPath(Path(roundedRect: bounds, cornerRadius: 18).intersection(Path(viewport)))
+                    let bottom = editing.isTextInputActive ? geometry.size.height : viewport.maxY
+                    let clip = CGRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: bottom - viewport.minY)
+                    let card = TaskListRow.editorShape.path(in: bounds)
+                    let tint = colorScheme == .dark ? Color.white : Color.black
+                    Canvas { context, size in
+                        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(tint.opacity(0.08)))
+                        context.clip(to: Path(clip))
+                        var shadow = context
+                        shadow.addFilter(.shadow(color: .black.opacity(0.12), radius: 12, y: 3, options: .shadowOnly))
+                        shadow.fill(card, with: .color(.black))
+                        context.blendMode = .clear
+                        context.fill(card, with: .color(.black))
                     }
-                    .fill((colorScheme == .dark ? Color.white : Color.black).opacity(0.08 * editing.revealProgress), style: FillStyle(eoFill: true))
+                    .opacity(editing.revealProgress)
                 }
             }
             .ignoresSafeArea()

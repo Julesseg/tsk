@@ -242,6 +242,7 @@ private struct TaskListGestures: View {
 }
 
 struct TaskListRow: View {
+    static let editorShape = RoundedRectangle(cornerRadius: 18)
     let task: TaskRecord
     let store: TaskStore
     var rowIdentifier: String?
@@ -348,8 +349,7 @@ private struct TaskListRowContent: View {
         }
         .background(alignment: .top) {
             if editing != nil {
-                RoundedRectangle(cornerRadius: 18).fill(.background)
-                    .shadow(color: .black.opacity(0.12), radius: 12, y: 3)
+                TaskListRow.editorShape.fill(.background)
                     .modifier(TaskRowFade(editing: editing))
             }
         }
