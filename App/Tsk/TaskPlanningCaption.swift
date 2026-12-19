@@ -8,14 +8,18 @@ struct TaskPlanningCaption: View {
     var showsActualDate = false
     @ScaledMetric(relativeTo: .caption2) private var textSize: CGFloat = 12
 
+    static func dateLabel(_ date: Date, offset: Int?) -> String {
+        switch offset {
+        case -1: "Yesterday"
+        case 0: "Today"
+        case 1: "Tomorrow"
+        default: date.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
     var body: some View {
         if let deadline = task.dateIntent(for: .deadline), let offset = task.deadlineDayOffset(relativeTo: today) {
-            let label = switch showsActualDate ? nil : offset {
-            case -1: "Yesterday"
-            case 0: "Today"
-            case 1: "Tomorrow"
-            default: deadline.date.formatted(.dateTime.month(.abbreviated).day())
-            }
+            let label = Self.dateLabel(deadline.date, offset: showsActualDate ? nil : offset)
             Text("\(Image(systemName: "flag")) \(label)")
                 .font(.system(size: textSize))
                 .foregroundStyle(task.status == "pending" && (deadline.hasTime ? deadline.date < today : offset < 0) ? Color.red : Color.secondary)
