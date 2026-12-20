@@ -108,6 +108,24 @@ private actor CaptureReplica: TaskReplica {
     #expect(second.annotations.isEmpty)
 }
 
+@MainActor @Test func revertingAnInvalidEditClosesWithoutRefreshingTheList() async throws {
+    let manager = TaskManager(replica: CaptureReplica())
+    let task = try await manager.create(TaskDraft(description: "Original"))
+    let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
+    try await store.openNavigation(manager.navigationDestination(taskID: task.id))
+    let editing = try #require(store.rowEditing)
+    editing.draft.taskDraft.description = " "
+    #expect(!(await editing.saveAndCollapse(in: store, reduceMotion: true)))
+    #expect(editing.isExpanded)
+    #expect(editing.error != nil)
+    let generation = store.filterRefreshGeneration
+    editing.draft.taskDraft.description = task.description
+    #expect(await editing.saveAndCollapse(in: store, reduceMotion: true))
+    #expect(store.rowEditing == nil)
+    #expect(store.error == nil)
+    #expect(store.filterRefreshGeneration == generation)
+}
+
 @MainActor @Test func captureFinishesExistingEditsBeforeFreezingTheNewList() async throws {
     let manager = TaskManager(replica: CaptureReplica())
     let original = try await manager.create(TaskDraft(description: "Original"))
@@ -307,6 +325,7 @@ private actor CaptureReplica: TaskReplica {
     await replica.setFailure(true)
     #expect(!(await root.prepareForTaskActionNavigation()))
     #expect(nested.rowEditing === row)
+    #expect(row.isExpanded)
     #expect(row.parameter == .tags)
     #expect(row.error?.contains("Capture storage unavailable") == true)
     #expect(root.navigationReturn == nil)

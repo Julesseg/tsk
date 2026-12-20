@@ -2,8 +2,17 @@ import SwiftUI
 import UIKit
 
 @MainActor final class TaskSelectionScope {
-    weak var list: UIScrollView?
+    weak var list: UIScrollView? {
+        didSet { if list !== oldValue { dragAnchor?.resolveAfterUpdate() } }
+    }
     weak var selectionRecognizer: UIGestureRecognizer?
+    weak var dragAnchor: TaskNativeDrag.Anchor?
+    var rows: [TaskSelectionRow] = [] {
+        didSet { dragAnchor?.coordinator?.updateRows(rows) }
+    }
+    var events: [TaskCalendarDropTarget] = [] {
+        didSet { dragAnchor?.coordinator?.eventTargets = events }
+    }
 }
 
 struct TaskRowTapTarget: UIViewRepresentable {

@@ -7,7 +7,6 @@ struct TaskListView: View {
     let calendar: TodayCalendarController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.workspaceKeyboardVisible) private var keyboardVisible
-    @State private var gestureRows = TaskListGestureRows()
     @State private var calendars = TaskSelectionCalendars()
     @State private var selectionScope = TaskSelectionScope()
     @State private var keyboardFrame = CGRect.null
@@ -84,14 +83,14 @@ struct TaskListView: View {
             }
         }
         .background {
-            TaskListGestures(store: store, scope: selectionScope, rows: gestureRows, paging: dayPaging,
+            TaskListGestures(store: store, scope: selectionScope, paging: dayPaging,
                              viewport: geometry.frame(in: .global), isVisible: isVisible, reduceMotion: reduceMotion)
                 .allowsHitTesting(false)
         }
         .scrollDisabled(store.isSelectionGestureActive)
         .contentMargins(.bottom, footerHeight + (extendsBehindHomeIndicator ? geometry.safeAreaInsets.bottom : 0), for: .scrollContent)
-        .onPreferenceChange(TaskSelectionRowsKey.self) { gestureRows.tasks = Array($0.values) }
-        .onPreferenceChange(TaskCalendarDropTargetsKey.self) { gestureRows.events = $0 }
+        .onPreferenceChange(TaskSelectionRowsKey.self) { selectionScope.rows = Array($0.values) }
+        .onPreferenceChange(TaskCalendarDropTargetsKey.self) { selectionScope.events = $0 }
         .overlay(alignment: .top) {
             if store.selectionDateField != nil {
                 Button { store.selectionDateField = nil } label: {
@@ -154,7 +153,7 @@ struct TaskListView: View {
 
     @ViewBuilder private var captureRow: some View {
         if let task = store.captureTask, let editing = store.rowEditing {
-            TaskListRow(task: task, store: store, rowIdentifier: editing.rowID)
+            TaskListRow(task: task, store: store, rowIdentifier: editing.rowID, day: store.isDayPage ? store.displayedDay : nil)
                 .id(editing.rowID)
         }
     }
@@ -209,10 +208,10 @@ struct TaskPlannerRows: View {
         ForEach(page.rows(on: day)) { row in
             switch row {
             case .task(let task):
-                TaskListRow(task: task, store: store, previewDay: preview ? day : nil).id(task.id)
+                TaskListRow(task: task, store: store, day: day, isPreview: preview).id(task.id)
             case .ghost(let ghost):
                 let identifier = "ghost-\(ghost.id.position)-\(ghost.id.templateID.uuidString)"
-                TaskListRow(task: ghost.task, store: store, rowIdentifier: identifier, previewDay: preview ? day : nil, ghost: ghost)
+                TaskListRow(task: ghost.task, store: store, rowIdentifier: identifier, day: day, isPreview: preview, ghost: ghost)
                     .id(identifier)
             }
         }
@@ -225,23 +224,17 @@ extension View {
     }
 }
 
-@MainActor @Observable private final class TaskListGestureRows {
-    var tasks: [TaskSelectionRow] = []
-    var events: [TaskCalendarDropTarget] = []
-}
-
 private struct TaskListGestures: View {
     let store: TaskStore
     let scope: TaskSelectionScope
-    let rows: TaskListGestureRows
     let paging: TaskDayPaging
     let viewport: CGRect
     let isVisible: Bool
     let reduceMotion: Bool
 
     var body: some View {
-        TaskNativeDrag(store: store, scope: scope, rows: rows.tasks, eventTargets: rows.events, reduceMotion: reduceMotion)
-        TaskSelectionGesture(store: store, scope: scope, viewport: viewport, rows: rows.tasks)
+        TaskNativeDrag(store: store, scope: scope, reduceMotion: reduceMotion)
+        TaskSelectionGesture(store: store, scope: scope, viewport: viewport)
         if (store.isDayPage || store.isSelectingTasks) && isVisible {
             TaskDayPageSwipe(store: store, paging: paging, viewport: viewport, reduceMotion: reduceMotion)
         }
@@ -249,26 +242,34 @@ private struct TaskListGestures: View {
 }
 
 struct TaskListRow: View {
+    static let editorShape = RoundedRectangle(cornerRadius: 18)
     let task: TaskRecord
     let store: TaskStore
     var rowIdentifier: String?
-    var previewDay: Date?
+    var day: Date?
+    var isPreview = false
     var ghost: TaskGhostOccurrence?
     var body: some View {
-        TaskListRowContent(task: task, store: store, rowIdentifier: rowIdentifier,
-                           previewDay: previewDay, ghost: ghost, selected: store.selectedTaskIDs.contains(task.id))
+        let identity = rowIdentifier ?? "task-" + task.id.uuidString
+        let editing = isPreview ? nil : store.rowEditing.flatMap { $0.rowID == identity ? $0 : nil }
+        let phase = isPreview || ghost != nil ? nil : store.completionFeedback.phase(for: task.id, context: store.completionContext)
+        TaskListRowContent(task: task, store: store, identity: identity, day: day, isPreview: isPreview, ghost: ghost,
+                           selected: store.selectedTaskIDs.contains(task.id), editing: editing, phase: phase,
+                           lifted: store.isTaskDragLifted && store.taskDrag?.ids.contains(task.id) == true)
     }
 }
 
 private struct TaskListRowContent: View {
     let task: TaskRecord
     let store: TaskStore
-    let rowIdentifier: String?
-    let previewDay: Date?
+    let identity: String
+    let day: Date?
+    let isPreview: Bool
     let ghost: TaskGhostOccurrence?
     let selected: Bool
-    private var isPreview: Bool { previewDay != nil }
-    private var day: Date? { previewDay ?? (store.isDayPage ? store.displayedDay : nil) }
+    let editing: TaskRowEditing?
+    let phase: TaskCompletionFeedback.Phase?
+    let lifted: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @FocusState private var titleFocused: Bool
@@ -280,12 +281,9 @@ private struct TaskListRowContent: View {
     @ScaledMetric(relativeTo: .caption2) private var metadataSize: CGFloat = 10
     @Environment(\.taskRowAvailableHeight) private var availableHeight
     @Environment(\.taskRowViewport) private var viewport
-    private var identity: String { rowIdentifier ?? "task-" + task.id.uuidString }
-    private var editing: TaskRowEditing? { isPreview ? nil : store.rowEditing.flatMap { $0.rowID == identity ? $0 : nil } }
     private var expanded: Bool { editing?.isExpanded == true }
     private var displayedTask: TaskRecord { editing?.savedTask ?? task }
     private var hasProject: Bool { !displayedTask.project.isEmpty }
-    private var phase: TaskCompletionFeedback.Phase? { isPreview || ghost != nil ? nil : store.completionFeedback.phase(for: task.id, context: store.completionContext) }
     private var checked: Bool { displayedTask.status == "completed" || phase == .checked || phase == .covering || phase == .collapsing }
     private var visibility: CGFloat { phase == .covering || phase == .collapsing ? 0 : 1 }
 
@@ -304,13 +302,14 @@ private struct TaskListRowContent: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let editing {
+                let interactive = expanded && !editing.isSaving && !store.isSaving
                 TaskRowEditor(store: store, editing: editing, focusedNote: $focusedNote,
                               onActivate: activateRowControl)
                     .environment(\.taskRowAvailableHeight, max(44, availableHeight - headerHeight - 32))
                     .padding(.top, 8 * editing.revealProgress)
                     .modifier(TaskRowFade(editing: editing))
-                    .allowsHitTesting(expanded)
-                    .accessibilityHidden(!expanded)
+                    .allowsHitTesting(interactive)
+                    .accessibilityHidden(!interactive)
             }
         }
         .background {
@@ -328,9 +327,12 @@ private struct TaskListRowContent: View {
         .padding(.horizontal, 12)
         .modifier(TaskRowSpacing(editing: editing))
         .modifier(TaskSelectionRowFeedback(selected: selected))
-        .opacity((checked ? 0.55 : ghost != nil ? 0.72 : 1) * (store.isTaskDragLifted && store.taskDrag?.ids.contains(task.id) == true ? 0 : 1))
+        .opacity(lifted ? 0 : (checked ? 0.55 : ghost != nil ? 0.72 : 1))
         .onChange(of: expanded) { _, expanded in
-            if !expanded { titleFocused = false }
+            if !expanded {
+                titleFocused = false
+                focusedNote = nil
+            }
             else if editing?.isCapture == true { titleFocused = true }
         }
         .onChange(of: titleFocused || focusedNote != nil) { _, focused in
@@ -347,13 +349,11 @@ private struct TaskListRowContent: View {
         }
         .background(alignment: .top) {
             if editing != nil {
-                RoundedRectangle(cornerRadius: 18).fill(.background)
-                    .shadow(color: .black.opacity(0.12), radius: 12, y: 3)
+                TaskListRow.editorShape.fill(.background)
                     .modifier(TaskRowFade(editing: editing))
             }
         }
-        .modifier(TaskRowDimming(editing: editing == nil ? store.rowEditing : nil))
-        .allowsHitTesting(store.rowEditing == nil || editing != nil)
+        .modifier(TaskRowDimming(store: store, isEditor: editing != nil, collapsing: phase == .collapsing))
         .frame(maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGRect.self) { [isPreview] geometry in
             isPreview ? .zero : geometry.frame(in: .global)
@@ -373,7 +373,6 @@ private struct TaskListRowContent: View {
             Rectangle().padding(.horizontal, -12).scaleEffect(x: 1, y: visibility)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: visibility)
-        .accessibilityHidden(phase == .collapsing || store.rowEditing != nil && editing == nil)
         .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
@@ -420,8 +419,7 @@ private struct TaskListRowContent: View {
                 .buttonStyle(.borderless)
                 .frame(height: leadingControlHeight)
                 .disabled(phase != nil)
-                .allowsHitTesting(!store.isSaving && store.rowEditing == nil)
-                .accessibilityRespondsToUserInteraction(store.rowEditing == nil)
+                .modifier(TaskCompletionInteraction(store: store))
                 .accessibilityLabel(store.isSelectingTasks ? "\(selected ? "Deselect task" : "Select task"): \(task.description)" : "\(task.isOccurrence ? "Complete occurrence" : "Complete task"): \(task.description)")
                 .accessibilityValue(store.isSelectingTasks ? (selected ? "Selected" : "Not selected") : checked ? "Completed" : phase == .saving ? "Saving" : "Not completed")
                 .accessibilityIdentifier("complete-task-row-\(task.id.uuidString)")
@@ -522,18 +520,9 @@ private struct TaskListRowContent: View {
                     } label: { Color.clear.contentShape(Rectangle()) }
                         .buttonStyle(TaskRowTapButtonStyle())
                         .disabled(phase != nil || editing != nil || (ghost != nil && store.isSelectingTasks))
-                        .accessibilityLabel { _ in
-                            VStack {
-                                Text(task.description)
-                                if ghost != nil { Text("Future occurrence") }
-                                if task.hasAnnotations { Text("Has annotations") }
-                                if !task.project.isEmpty { Text(task.project) }
-                                TaskPlanningCaption(task: task, today: store.currentDate)
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
+                        .accessibilityLabel(rowLabel)
                         .accessibilityIdentifier(identity)
-                        .accessibilityHint(ghost != nil ? "Expand to edit the recurring template" : store.isSelectingTasks ? "Toggle selection" : task.canComplete ? (store.taskDragContext != nil ? "Tap to edit; drag the title to reorder; touch the scheduled time to select" : "Tap to edit title and attributes; touch the scheduled time to select") : task.canEdit ? "Expand to edit title and attributes" : "Expand task")
+                        .accessibilityHint(ghost != nil ? "Expand to edit the recurring template" : store.isSelectingTasks ? "Toggle selection" : task.canComplete ? (day != nil || store.taskDragContext != nil ? "Tap to edit; drag the title to reorder; touch the scheduled time to select" : "Tap to edit title and attributes; touch the scheduled time to select") : task.canEdit ? "Expand to edit title and attributes" : "Expand task")
                         .accessibilityAction(named: ghost != nil || task.canEdit ? "Edit title and attributes" : "Expand task", expand)
                         .accessibilityActions {
                             if ghost == nil { Button("Select") { store.toggleSelection(task.id) } }
@@ -541,6 +530,18 @@ private struct TaskListRowContent: View {
                 }
             }
         }
+    }
+
+    private var rowLabel: String {
+        var parts = [task.description]
+        if ghost != nil { parts.append(String(localized: "Future occurrence")) }
+        if task.hasAnnotations { parts.append(String(localized: "Has annotations")) }
+        if !task.project.isEmpty { parts.append(task.project) }
+        if let deadline = task.dateIntent(for: .deadline), let offset = task.deadlineDayOffset(relativeTo: store.currentDate) {
+            let label = TaskPlanningCaption.dateLabel(deadline.date, offset: offset)
+            parts.append(String(localized: "Deadline \(label)"))
+        }
+        return parts.joined(separator: ", ")
     }
 
     private var collapsedTitle: Text {
@@ -620,11 +621,27 @@ private struct TaskRowFocusPadding: ViewModifier {
     }
 }
 
-private struct TaskRowDimming: ViewModifier {
-    let editing: TaskRowEditing?
+private struct TaskCompletionInteraction: ViewModifier {
+    let store: TaskStore
 
     func body(content: Content) -> some View {
-        content.opacity(1 - 0.55 * (editing?.revealProgress ?? 0))
+        content
+            .allowsHitTesting(!store.isSaving && store.rowEditing == nil)
+            .accessibilityRespondsToUserInteraction(store.rowEditing == nil)
+    }
+}
+
+private struct TaskRowDimming: ViewModifier {
+    let store: TaskStore
+    let isEditor: Bool
+    let collapsing: Bool
+
+    func body(content: Content) -> some View {
+        let otherEditor = isEditor ? nil : store.rowEditing
+        content
+            .opacity(1 - 0.55 * (otherEditor?.revealProgress ?? 0))
+            .allowsHitTesting(otherEditor == nil)
+            .accessibilityHidden(collapsing || otherEditor != nil)
     }
 }
 

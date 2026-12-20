@@ -29,7 +29,6 @@ struct TaskSelectionGesture: UIViewRepresentable {
     let store: TaskStore
     let scope: TaskSelectionScope
     let viewport: CGRect
-    let rows: [TaskSelectionRow]
 
     func makeUIView(context: Context) -> SelectionAnchor {
         let view = SelectionAnchor()
@@ -41,7 +40,6 @@ struct TaskSelectionGesture: UIViewRepresentable {
 
     func updateUIView(_ view: SelectionAnchor, context: Context) {
         view.recognizer.viewport = viewport
-        view.recognizer.rows = rows
     }
 
     static func dismantleUIView(_ view: SelectionAnchor, coordinator: ()) { view.detach() }
@@ -68,7 +66,7 @@ final class TaskSelectionRecognizer: UIGestureRecognizer, UIGestureRecognizerDel
     weak var store: TaskStore?
     weak var scope: TaskSelectionScope?
     var viewport = CGRect.zero
-    var rows: [TaskSelectionRow] = []
+    private var rows: [TaskSelectionRow] { scope?.rows ?? [] }
     private weak var activeTouch: UITouch?
     private var frozenRows: [TaskSelectionRow] = []
     private var previousY: CGFloat = 0

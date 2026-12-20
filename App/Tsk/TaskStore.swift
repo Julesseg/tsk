@@ -393,10 +393,6 @@ final class TaskStore {
         }
     }
 
-    func updateRow(_ draft: TaskRowDraft, includingFollowingOccurrences: Bool) async -> TaskRecord? {
-        await perform { try await $0.updateRow(draft, includingFollowingOccurrences: includingFollowingOccurrences) }
-    }
-
     func changeProject(_ source: String, to destination: String?) async -> Bool {
         guard !isSaving else { return false }
         isSaving = true
@@ -435,7 +431,8 @@ final class TaskStore {
             operation: { await self.complete(id: id) })
     }
 
-    func perform(_ action: @Sendable (TaskManager) async throws -> TaskRecord) async -> TaskRecord? {
+    func perform(whileReloading: @MainActor (TaskRecord) async -> Void = { _ in },
+                 _ action: @Sendable (TaskManager) async throws -> TaskRecord) async -> TaskRecord? {
         guard !isSaving else { return nil }
         isSaving = true
         defer { isSaving = false }
@@ -460,9 +457,11 @@ final class TaskStore {
                 availableProjects.sort { UTF8String($0) < UTF8String($1) }
             }
             error = nil
+            async let transition: Void = whileReloading(saved)
             let reloadTrace = TaskParticipantDiagnostics.begin("taskstore.reload-after-mutation")
             await reload()
             TaskParticipantDiagnostics.end("taskstore.reload-after-mutation", id: reloadTrace)
+            await transition
             return saved
         } catch {
             self.error = error.localizedDescription
