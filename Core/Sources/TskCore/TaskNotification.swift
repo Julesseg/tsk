@@ -22,11 +22,13 @@ public struct TaskNotification: Sendable {
 }
 
 public struct TaskNotificationPlan: Sendable {
+    public let completedTaskIDs: Set<UUID>
     public let taskAlerts: [TaskNotification]
     public let untimedTaskAlerts: [TaskNotification]
 
     public init(tasks: [TaskRecord], at now: Date, calendar: Calendar = .autoupdatingCurrent,
                 untimedTaskTime: DateComponents?) {
+        completedTaskIDs = Set(tasks.lazy.filter { $0.status == "completed" }.map(\.id))
         taskAlerts = TaskNotification.upcoming(for: tasks, at: now, calendar: calendar)
         guard let hour = untimedTaskTime?.hour, (0..<24).contains(hour),
               let minute = untimedTaskTime?.minute, (0..<60).contains(minute) else {

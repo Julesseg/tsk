@@ -71,16 +71,18 @@ struct TaskNotificationTests {
         let future = task("Review plan", scheduled: tomorrow, deadline: yesterday)
         let timed = task("Call team", scheduled: laterDeadline, hasTime: true)
         let coincident = task("Submit form", scheduled: now, deadline: todayAlert)
+        let completed = task("Completed", scheduled: now, status: "completed")
         let tasks = [first, second, future, timed, coincident, task("Earlier", scheduled: yesterday),
                      task("Deadline only", deadline: yesterday), task("Unscheduled"),
-                     task("Completed", scheduled: now, status: "completed"),
-                     task("Deleted", scheduled: now, status: "deleted")]
+                     completed, task("Deleted", scheduled: now, status: "deleted")]
 
         func plan(time: DateComponents? = DateComponents(hour: 8, minute: 15), at instant: Date? = nil) -> TaskNotificationPlan {
             TaskNotificationPlan(tasks: tasks, at: instant ?? now, calendar: calendar, untimedTaskTime: time)
         }
 
         let enabled = plan()
+        #expect(enabled.completedTaskIDs == [completed.id])
+        #expect(plan(time: nil).completedTaskIDs == [completed.id])
         #expect(enabled.untimedTaskAlerts.map(\.fireDate) == [todayAlert, todayAlert, tomorrowAlert])
         #expect(Set(enabled.untimedTaskAlerts.map(\.taskID)) == [first.id, second.id, future.id])
         #expect(Set(enabled.untimedTaskAlerts.map(\.title)) == ["Send draft", "Read notes", "Review plan"])

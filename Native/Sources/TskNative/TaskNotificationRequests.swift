@@ -11,15 +11,21 @@ struct TaskNotificationRequests {
     private static let maximumPendingRequests = 64
 
     let removals: [String]
+    let deliveredRemovals: [String]
     let additions: [UNNotificationRequest]
 
-    init(notifications: [TaskNotification], untimedTaskAlerts: [TaskNotification] = [], pending: [UNNotificationRequest],
-         deliveredUntimedTaskIDs: Set<String> = []) {
+    init(plan: TaskNotificationPlan, pending: [UNNotificationRequest], deliveredIDs: Set<String> = []) {
+        deliveredRemovals = deliveredIDs.filter { identifier in
+            guard identifier.hasPrefix(Self.taskPrefix) || identifier.hasPrefix(Self.untimedTaskPrefix) else { return false }
+            let parts = identifier.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: false)
+            guard parts.count == 4, !parts[3].isEmpty, let id = UUID(uuidString: String(parts[2])) else { return false }
+            return plan.completedTaskIDs.contains(id)
+        }
         let owned = pending.filter { Self.owns($0.identifier) }
-        var desired = notifications.map(Self.taskRequest)
+        var desired = plan.taskAlerts.map(Self.taskRequest)
         let untimedCapacity = max(0, Self.maximumPendingRequests - desired.count - (pending.count - owned.count))
-        let untimedRequests = untimedTaskAlerts.lazy.map(Self.untimedTaskRequest)
-            .filter { !deliveredUntimedTaskIDs.contains($0.identifier) }
+        let untimedRequests = plan.untimedTaskAlerts.lazy.map(Self.untimedTaskRequest)
+            .filter { !deliveredIDs.contains($0.identifier) }
         desired.append(contentsOf: untimedRequests.prefix(untimedCapacity))
         let identifiers = Set(desired.map(\.identifier))
         let existing = Dictionary(uniqueKeysWithValues: owned.map { ($0.identifier, $0) })
