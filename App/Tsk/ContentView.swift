@@ -148,6 +148,7 @@ struct ContentView: View {
     private var workspaceSelection: Binding<WorkspaceView> {
         Binding(get: { store.selectedWorkspaceView }, set: { view in
             let select = {
+                dayPaging.reset()
                 resetNavigation()
                 store.selectWorkspaceView(view)
             }
@@ -253,7 +254,7 @@ struct ContentView: View {
 
     private var taskLifecycle: some View {
         editorSheets
-        .task(id: TaskListSelection(external: store.navigationReturn != nil, query: store.query, project: store.projectSelection, day: store.isDayPage ? store.displayedDay : nil)) {
+        .task(id: TaskListSelection(external: store.navigationReturn != nil, location: store.requestedLocation)) {
             if store.navigationReturn == nil, let previous = taskActionReturnPaths {
                 path = previous.tasks
                 projectPath = previous.projects
@@ -526,9 +527,7 @@ struct ContentView: View {
 
 private struct TaskListSelection: Equatable {
     let external: Bool
-    let query: TaskQuery
-    let project: TaskProjectSelection
-    let day: Date?
+    let location: TaskStore.NavigationLocation
 }
 
 struct TaskRowDismissalOverlay: View {

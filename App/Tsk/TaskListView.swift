@@ -35,7 +35,7 @@ struct TaskListView: View {
                             Section {
                                 captureRow
                                 if let error = store.error, plannerPage.tasks.isEmpty, plannerPage.ghostOccurrences.isEmpty, store.captureTask == nil { Text(error); Button("Retry tasks") { Task { await store.reload() } } }
-                                else if store.awaitingDaySnapshot != store.displayedDay && plannerPage.tasks.isEmpty && plannerPage.ghostOccurrences.isEmpty && store.captureTask == nil {
+                                else if plannerPage.tasks.isEmpty && plannerPage.ghostOccurrences.isEmpty && store.captureTask == nil {
                                     TaskDayEmptyRow().taskDayRowInsets()
                                 }
                                 TaskPlannerRows(page: plannerPage, store: store, day: store.displayedDay)

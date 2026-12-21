@@ -20,24 +20,23 @@ final class TaskStore {
         didSet { inboxCount = allTasks.count { TaskQuery.inbox.includes($0) } }
     }
     var query: TaskQuery = .today
-    private(set) var awaitingDaySnapshot: Date?
     var plannerDay: Date?
     var displayedDay: Date { Calendar.autoupdatingCurrent.startOfDay(for: plannerDay ?? currentDate) }
     var isDayPage: Bool { query == .today }
 
     func browseDay(_ day: Date, cachedPage: TaskPlannerDay? = nil) {
         guard taskDrag == nil, selectedTaskIDs.isEmpty, !isSelectionPressActive, rowEditing == nil, !isSaving else { return }
-        if !isDayPage { selectWorkspaceView(.today) }
         let nextDay = Calendar.autoupdatingCurrent.startOfDay(for: day)
-        let changesDay = displayedDay != nextDay
-        plannerDay = Calendar.autoupdatingCurrent.isDate(nextDay, inSameDayAs: currentDate) ? nil : nextDay
-        if changesDay {
-            tasks = cachedPage?.tasks ?? []
-            ghostOccurrences = cachedPage?.ghostOccurrences ?? []
-            awaitingDaySnapshot = cachedPage == nil ? nextDay : nil
-            loadedContext = cachedPage == nil ? nil : completionContext
-        }
+        let target = Calendar.autoupdatingCurrent.isDate(nextDay, inSameDayAs: currentDate) ? nil : nextDay
         captureConfirmation = nil
+        guard let cachedPage else {
+            selectWorkspaceView(.today, day: target)
+            return
+        }
+        show(.workspace(.today, day: target))
+        tasks = cachedPage.tasks
+        ghostOccurrences = cachedPage.ghostOccurrences
+        loadedContext = completionContext
     }
 
     func moveDay(by offset: Int) {
@@ -73,25 +72,44 @@ final class TaskStore {
         }
     }
 
-    struct NavigationLocation {
+    struct NavigationLocation: Equatable {
         let workspace: WorkspaceView
         let query: TaskQuery
         let project: TaskProjectSelection
         let plannerDay: Date?
+
+        static func workspace(_ view: WorkspaceView, day: Date? = nil) -> Self {
+            let project: TaskProjectSelection
+            switch view {
+            case .project(let path): project = path.map { .project($0.rawValue) } ?? .unassigned
+            default: project = .all
+            }
+            return Self(workspace: view, query: view.query, project: project, plannerDay: day)
+        }
+    }
+    private var pendingLocation: NavigationLocation?
+    private var currentLocation: NavigationLocation {
+        NavigationLocation(workspace: selectedWorkspaceView, query: query, project: projectSelection, plannerDay: plannerDay)
+    }
+    var requestedLocation: NavigationLocation {
+        let location = pendingLocation ?? currentLocation
+        guard location.query == .today, location.plannerDay == nil else { return location }
+        return .workspace(.today, day: Calendar.autoupdatingCurrent.startOfDay(for: currentDate))
     }
     var navigationReturn: NavigationLocation?
     var navigationTitle: String?
 
     func openNavigation(_ destination: TaskNavigationDestination) async throws {
         if navigationReturn == nil {
-            navigationReturn = NavigationLocation(workspace: selectedWorkspaceView, query: query, project: projectSelection, plannerDay: plannerDay)
+            navigationReturn = currentLocation
         }
         endTaskSelection()
         captureConfirmation = nil
-        selectWorkspaceView(destination.view.workspace)
+        show(.workspace(destination.view.workspace))
         query = destination.view.query
         navigationTitle = destination.title
         tasks = destination.snapshot.listTasks
+        ghostOccurrences = destination.snapshot.ghostOccurrences
         loadedContext = completionContext
         allTasks = destination.snapshot.allTasks
         availableProjects = destination.snapshot.projects
@@ -108,14 +126,9 @@ final class TaskStore {
 
     func returnFromNavigation() async -> Bool {
         guard await prepareForTaskActionNavigation(), let location = navigationReturn else { return false }
-        selectedWorkspaceView = location.workspace
-        query = location.query
-        projectSelection = location.project
-        plannerDay = location.plannerDay
-        navigationReturn = nil
-        navigationTitle = nil
+        pendingLocation = location
         await reload()
-        return true
+        return navigationReturn == nil
     }
 
     func prepareForTaskActionNavigation() async -> Bool {
@@ -184,6 +197,7 @@ final class TaskStore {
         guard !isSaving, !isSelectionGestureActive, rowEditing == nil, taskDrag == nil, selectionDateField == nil else { return false }
         let tasks = visibleTasks
         guard let sweep = TaskSelectionSweep(in: tasks, from: selectedTaskIDs, startingAt: initial) else { return false }
+        pendingLocation = nil
         selectionGestureTasks = tasks
         selectionSweep = sweep
         isSelectionGestureActive = true
@@ -235,6 +249,10 @@ final class TaskStore {
 
     func beginCapture(reduceMotion: Bool) async {
         guard !isSaving else { return }
+        if pendingLocation != nil {
+            await reload()
+            guard pendingLocation == nil, !isSaving else { return }
+        }
         if let editing = rowEditing {
             guard !editing.isCapture, await editing.saveAndCollapse(in: self, reduceMotion: reduceMotion) else { return }
         }
@@ -280,6 +298,7 @@ final class TaskStore {
         guard !isSelectionPressActive, !isSelectingTasks, rowEditing == nil, !isSaving,
               ghost.map({ visibleGhostOccurrences.contains($0) }) ?? visibleTasks.contains(where: { $0.id == task.id })
         else { return }
+        pendingLocation = nil
         let draft = ghost.map { TaskRowDraft(ghost: $0) } ?? TaskRowDraft(task: task)
         rowEditing = TaskRowEditing(draft: draft, rowID: rowID ?? "task-" + task.id.uuidString,
                                    context: completionContext, tasks: visibleTasks, ghosts: visibleGhostOccurrences, now: currentDate)
@@ -297,16 +316,19 @@ final class TaskStore {
     var nextFilterEvaluation: Date?
     var filterRefreshGeneration = 0
 
-    func selectWorkspaceView(_ view: WorkspaceView) {
-        navigationTitle = nil
+    func selectWorkspaceView(_ view: WorkspaceView, day: Date? = nil) {
         endTaskSelection()
-        selectedWorkspaceView = view
-        plannerDay = nil
-        switch view {
-        case .project(let path): projectSelection = path.map { .project($0.rawValue) } ?? .unassigned
-        default: projectSelection = .all
-        }
-        query = view.query
+        let location = NavigationLocation.workspace(view, day: day)
+        pendingLocation = location == currentLocation ? nil : location
+    }
+
+    private func show(_ location: NavigationLocation) {
+        selectedWorkspaceView = location.workspace
+        query = location.query
+        projectSelection = location.project
+        plannerDay = location.plannerDay
+        navigationTitle = nil
+        pendingLocation = nil
     }
 
     init() throws {
@@ -355,25 +377,22 @@ final class TaskStore {
     func reload() async {
         reloadGeneration += 1
         let generation = reloadGeneration
-        let requestedQuery = query
-        let requestedDay = isDayPage ? displayedDay : nil
-        let requestedProject = projectSelection
-        isLoading = true
-        defer {
-            if generation == reloadGeneration {
-                isLoading = false
-                if !Task.isCancelled, awaitingDaySnapshot == requestedDay { awaitingDaySnapshot = nil }
-            }
-        }
+        let request = requestedLocation
+        isLoading = pendingLocation == nil
+        defer { if generation == reloadGeneration { isLoading = false } }
         var rolloverError: String?
         do { try await manager.rollOverUntimedScheduledTasks() }
         catch { rolloverError = error.localizedDescription }
         guard !Task.isCancelled else { return }
         do {
             let snapshot: TaskViewSnapshot
-            if let requestedDay { snapshot = try await manager.dayPageSnapshot(on: requestedDay) }
-            else { snapshot = try await manager.viewSnapshot(query: requestedQuery, project: requestedProject) }
-            guard generation == reloadGeneration, query == requestedQuery, projectSelection == requestedProject, (isDayPage ? displayedDay : nil) == requestedDay else { return }
+            if let day = request.plannerDay { snapshot = try await manager.dayPageSnapshot(on: day) }
+            else { snapshot = try await manager.viewSnapshot(query: request.query, project: request.project) }
+            guard !Task.isCancelled, generation == reloadGeneration, requestedLocation == request else { return }
+            if let pendingLocation {
+                if navigationReturn == pendingLocation { navigationReturn = nil }
+                show(pendingLocation)
+            }
             let previousRows = loadedContext == completionContext && !isSaving ? visibleRowIDs : nil
             tasks = linkedTaskID.map { id in snapshot.listTasks.filter { $0.id == id } } ?? snapshot.listTasks
             ghostOccurrences = snapshot.ghostOccurrences
@@ -388,7 +407,7 @@ final class TaskStore {
             filterRefreshGeneration += 1
             error = rolloverError
         } catch {
-            guard generation == reloadGeneration, query == requestedQuery, projectSelection == requestedProject, (isDayPage ? displayedDay : nil) == requestedDay else { return }
+            guard !Task.isCancelled, generation == reloadGeneration, requestedLocation == request else { return }
             self.error = error.localizedDescription
         }
     }
@@ -483,6 +502,7 @@ extension TaskStore {
         guard canDragTasks, let context = taskDragContext, !isSelectingTasks || selectedTaskIDs.contains(id) else { return false }
         do {
             taskDrag = try TaskDragSession(tasks: visibleTasks, ids: isSelectingTasks ? Array(selectedTaskIDs) : [id], context: context)
+            pendingLocation = nil
             return true
         } catch { self.error = error.localizedDescription; return false }
     }

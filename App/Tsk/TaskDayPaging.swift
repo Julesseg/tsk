@@ -38,7 +38,7 @@ final class TaskDayPaging {
     @ObservationIgnored private var sourceDay: Date?
 
     var isCalendarVisible = false {
-        didSet { if isCalendarVisible { pendingJump = nil } }
+        didSet { if isCalendarVisible, pendingJump != nil { reset() } }
     }
     @ObservationIgnored var navigatorBounds = CGRect.zero
     var pages: [Date: TaskPlannerDay] = [:]
@@ -74,6 +74,12 @@ final class TaskDayPaging {
         if !cancelled, abs(distance) > 20, abs(travel) > threshold,
            let day = Calendar.autoupdatingCurrent.date(byAdding: .day, value: travel < 0 ? 1 : -1, to: store.displayedDay) {
             interrupt(in: store)
+            if pages[day] == nil, !store.allTasks.isEmpty {
+                dragOrigin = nil
+                pendingJump = Jump(from: store.displayedDay, to: day, reduceMotion: reduceMotion)
+                return
+            }
+            if pages[day] == nil { pages[day] = TaskPlannerDay(tasks: []) }
             slide(to: day, store: store, reduceMotion: reduceMotion)
         } else {
             animate(to: 0, store: store, reduceMotion: reduceMotion)
@@ -100,7 +106,7 @@ final class TaskDayPaging {
         pendingJump = nil
         guard store.isDayPage, store.displayedDay == jump.from, !store.isSelectingTasks,
               !store.isSelectionPressActive, store.taskDrag == nil, store.rowEditing == nil,
-              !store.isSaving, store.presentedTaskPanels.isEmpty else { return }
+              !store.isSaving, store.presentedTaskPanels.isEmpty else { reset(); return }
         calendars[jump.to] = calendar
         pages[jump.to] = page
         slide(to: jump.to, store: store, reduceMotion: jump.reduceMotion)
@@ -153,9 +159,7 @@ final class TaskDayPaging {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             if let snap, snap.to != 0, sourceDay == store.displayedDay, store.isDayPage, let preview {
-                if store.awaitingDaySnapshot != store.displayedDay {
-                    pages[store.displayedDay] = TaskPlannerDay(tasks: store.tasks, ghostOccurrences: store.ghostOccurrences)
-                }
+                pages[store.displayedDay] = TaskPlannerDay(tasks: store.tasks, ghostOccurrences: store.ghostOccurrences)
                 store.browseDay(preview.day, cachedPage: pages[preview.day])
             }
             reset()
