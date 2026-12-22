@@ -8,7 +8,14 @@ private actor CaptureReplica: TaskReplica {
     var beforeNextCreate: (@Sendable () async -> Void)?
     func setFailure(_ failure: Bool) { failWrites = failure }
     func beforeCreate(_ action: @escaping @Sendable () async -> Void) { beforeNextCreate = action }
-    func tasks() async throws -> [TaskRecord] { records }
+    private var beforeNextRead: (@Sendable () async -> Void)?
+    func beforeRead(_ action: @escaping @Sendable () async -> Void) { beforeNextRead = action }
+    func tasks() async throws -> [TaskRecord] {
+        let action = beforeNextRead
+        beforeNextRead = nil
+        await action?()
+        return records
+    }
     func create(id: UUID, attributes: TaskAttributes) async throws -> TaskRecord {
         let beforeCreate = beforeNextCreate
         beforeNextCreate = nil
@@ -72,6 +79,7 @@ private actor CaptureReplica: TaskReplica {
     let manager = TaskManager(replica: replica)
     let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
     store.selectWorkspaceView(.projects)
+    await store.reload()
     store.projectSelection = .project("Work")
     await store.beginCapture(reduceMotion: true)
     let editing = try #require(store.rowEditing)
@@ -356,6 +364,7 @@ private actor CaptureReplica: TaskReplica {
     let day = try #require(Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())))
     for (view, project, scheduled) in [(WorkspaceView.today, "", Optional(day)), (.projects, "Work", nil), (.inbox, "", nil)] {
         store.selectWorkspaceView(view)
+        await store.reload()
         if view == .today { store.plannerDay = day }
         if view == .projects { store.projectSelection = .project("Work") }
         #expect(store.selectedWorkspaceView == view)
@@ -382,6 +391,7 @@ private actor CaptureReplica: TaskReplica {
     let original = store.displayedDay
     let next = Calendar.current.date(byAdding: .day, value: 1, to: original)!
     store.browseDay(next)
+    await store.reload()
     #expect(store.displayedDay == next)
     store.selectedTaskIDs = [task.id]
     store.moveDay(by: -1)
@@ -462,6 +472,38 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.rowAnimationGeneration == 3)
 }
 
+@MainActor @Test func workspaceSwitchKeepsThePreviousPageUntilItsReplacementIsReady() async throws {
+    let replica = CaptureReplica()
+    let manager = TaskManager(replica: replica)
+    let store = TaskStore(manager: manager, directory: FileManager.default.temporaryDirectory)
+    let day = store.displayedDay
+    let planned = try await manager.create(TaskDraft(description: "Planned", attributes: ["scheduled": String(Int(day.timeIntervalSince1970))]))
+    store.selectWorkspaceView(.inbox)
+    await store.reload()
+    #expect(store.selectedWorkspaceView == .inbox)
+    #expect(store.visibleTasks.isEmpty)
+
+    store.browseDay(day)
+    #expect(store.selectedWorkspaceView == .inbox)
+    await store.reload()
+    #expect(store.isDayPage)
+    #expect(store.visibleTasks.map(\.id) == [planned.id])
+
+    store.selectWorkspaceView(.inbox)
+    await replica.beforeRead { @MainActor in
+        #expect(store.isDayPage)
+        #expect(store.visibleTasks.map(\.id) == [planned.id])
+        store.selectWorkspaceView(.project(UTF8String("Work")))
+    }
+    await store.reload()
+    #expect(store.isDayPage)
+    #expect(store.visibleTasks.map(\.id) == [planned.id])
+    await store.beginCapture(reduceMotion: true)
+    #expect(store.projectSelection == .project("Work"))
+    #expect(store.rowEditing?.draft.taskDraft.project == "Work")
+    #expect(store.visibleTasks.isEmpty)
+}
+
 @MainActor @Test func browsingWithAPrefetchedPagePublishesItsRowsWithItsDate() async throws {
     let day = Calendar.autoupdatingCurrent.startOfDay(for: Date())
     let next = Calendar.autoupdatingCurrent.date(byAdding: .day, value: 1, to: day)!
@@ -481,9 +523,22 @@ private actor CaptureReplica: TaskReplica {
     #expect(store.visibleTasks.isEmpty)
     #expect(store.rowAnimationGeneration == 1)
     store.browseDay(day)
+    #expect(store.displayedDay == next)
     #expect(store.visibleTasks.isEmpty)
     await store.reload()
+    #expect(store.displayedDay == day)
+    #expect(store.visibleTasks.map(\.id) == [today.id])
     #expect(store.rowAnimationGeneration == 1)
+
+    let paging = TaskDayPaging()
+    paging.drag(distance: -80, width: 400, store: store)
+    paging.settle(distance: -150, velocity: -600, width: 400, store: store, reduceMotion: true, cancelled: false)
+    #expect(store.displayedDay == day)
+    #expect(store.visibleTasks.map(\.id) == [today.id])
+    let jump = try #require(paging.pendingJump)
+    await paging.prepare(jump, store: store, source: PlannerCalendarSource())
+    #expect(store.displayedDay == next)
+    #expect(store.visibleTasks.isEmpty)
 }
 
 @MainActor @Test func plannerRetargetsUnfinishedSnapsAndBoundsDistantJumpsToOnePage() async throws {
