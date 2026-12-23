@@ -411,8 +411,11 @@ struct ContentView: View {
             }
         }
         ToolbarItem(placement: .title) {
-            WorkspaceTitleView(title: title, isSyncing: synchronization.isSyncing)
+            Text(title)
                 .font(.headline)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("workspace-title-text")
         }
     }
 
