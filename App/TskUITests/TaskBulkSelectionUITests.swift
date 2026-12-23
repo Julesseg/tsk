@@ -83,22 +83,27 @@ import XCTest
     func testEditScheduledAndDeadlineTimesForSelectedTasks() throws {
         let app = try launch(animationsEnabled: true)
         selectPair(app)
+        let sheet = app.scrollViews["planner-sheet-content"]
+        let compactFrame = sheet.frame
         for field in ["scheduled", "deadline"] {
             app.buttons["selection-" + field].tap()
+            XCTAssertEqual(sheet.frame, compactFrame)
             let toggle = app.switches["selection-set-time"].firstMatch
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-            let time = app.datePickers["selection-time-picker"].buttons.firstMatch
+            let time = app.buttons["selection-time-picker"]
             time.tap()
             let minutes = app.pickerWheels.element(boundBy: 1)
             XCTAssertTrue(minutes.waitForExistence(timeout: 5))
+            XCTAssertEqual(sheet.frame, compactFrame)
             minutes.adjust(toPickerWheelValue: "01")
             let picker = app.otherElements["selection-date-picker"]
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS ':01'"), object: picker)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
-            app.buttons["close-selection-date"].tap()
+            time.tap()
             XCTAssertTrue(minutes.waitForNonExistence(timeout: 5))
+            app.buttons["close-selection-date"].tap()
+            XCTAssertEqual(sheet.frame, compactFrame)
         }
-        XCTAssertTrue(app.buttons["New task"].waitForExistence(timeout: 5))
     }
 
     func testBulkDateFailureRetainsPendingOperationAndEverySelectedTask() throws {

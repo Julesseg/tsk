@@ -9,6 +9,7 @@ struct TaskSelectionDatePicker: View {
     private let commonDateValue: String?
     private let originalDate: Date?
     @State private var referenceDay: Date
+    @State private var showsTimePicker = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(store: TaskStore, field: TaskDateField, calendars: TaskSelectionCalendars) {
@@ -72,13 +73,38 @@ struct TaskSelectionDatePicker: View {
             TaskSelectionCalendar(calendars: calendars, field: field,
                                   selection: selectedDate.calendarDay(includesTime: includesTime), minimumDate: minimumDate)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(showsTimePicker)
+                .overlay(alignment: .bottomTrailing) {
+                    if showsTimePicker {
+                        Color.clear.contentShape(Rectangle()).onTapGesture { showsTimePicker = false }
+                        DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                            .accessibilityAction(.escape) { showsTimePicker = false }
+                    }
+                }
             Toggle("Set time", isOn: Binding(get: { includesTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }))
                 .font(.subheadline)
                 .accessibilityIdentifier("selection-set-time")
             if includesTime {
-                DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.compact)
+                HStack {
+                    Text("Time").accessibilityHidden(true)
+                    Spacer()
+                    let time = selectedDate.wrappedValue.formatted(date: .omitted, time: .shortened)
+                    Button { showsTimePicker.toggle() } label: {
+                        Text(time)
+                            .font(.body)
+                            .foregroundStyle(showsTimePicker ? Color.accentColor : .primary)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 36)
+                            .background(.primary.opacity(0.08), in: Capsule())
+                    }
+                    .accessibilityLabel("Time")
+                    .accessibilityValue(time)
+                    .accessibilityAddTraits(showsTimePicker ? .isSelected : [])
                     .accessibilityIdentifier("selection-time-picker")
+                }
             }
             HStack(spacing: 6) {
                 Button { store.resetSelectionDate(field) } label: {
@@ -106,7 +132,9 @@ struct TaskSelectionDatePicker: View {
         .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        .preference(key: TaskDaySheetSuspended.self, value: true)
+        .onChange(of: includesTime) { _, enabled in
+            if !enabled { showsTimePicker = false }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selection-date-picker")
         .accessibilityValue(store.selectionChanges[field].map(summary) ?? "Unchanged")
