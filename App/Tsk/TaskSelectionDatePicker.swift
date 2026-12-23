@@ -106,6 +106,7 @@ struct TaskSelectionDatePicker: View {
         .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+        .preference(key: TaskDaySheetSuspended.self, value: true)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selection-date-picker")
         .accessibilityValue(store.selectionChanges[field].map(summary) ?? "Unchanged")
