@@ -88,8 +88,7 @@ import XCTest
         for field in ["scheduled", "deadline"] {
             app.buttons["selection-" + field].tap()
             XCTAssertEqual(sheet.frame, compactFrame)
-            let toggle = app.switches["selection-set-time"].firstMatch
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            setDatePickerTime(true, toggle: app.switches["selection-set-time"].firstMatch)
             let time = app.buttons["selection-time-picker"]
             time.tap()
             let minutes = app.pickerWheels.element(boundBy: 1)
