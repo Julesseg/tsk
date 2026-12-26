@@ -9,7 +9,6 @@ struct TaskSelectionDatePicker: View {
     private let commonDateValue: String?
     private let originalDate: Date?
     @State private var referenceDay: Date
-    @State private var showsTimePicker = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(store: TaskStore, field: TaskDateField, calendars: TaskSelectionCalendars) {
@@ -73,37 +72,14 @@ struct TaskSelectionDatePicker: View {
             TaskSelectionCalendar(calendars: calendars, field: field,
                                   selection: selectedDate.calendarDay(includesTime: includesTime), minimumDate: minimumDate)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(showsTimePicker)
-                .overlay(alignment: .bottomTrailing) {
-                    if showsTimePicker {
-                        Color.clear.contentShape(Rectangle()).onTapGesture { showsTimePicker = false }
-                        DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .labelsHidden()
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-                            .accessibilityAction(.escape) { showsTimePicker = false }
-                    }
-                }
             Toggle("Set time", isOn: Binding(get: { includesTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }))
                 .font(.subheadline)
                 .accessibilityIdentifier("selection-set-time")
             if includesTime {
-                HStack {
-                    Text("Time").accessibilityHidden(true)
-                    Spacer()
-                    let time = selectedDate.wrappedValue.formatted(date: .omitted, time: .shortened)
-                    Button { showsTimePicker.toggle() } label: {
-                        Text(time)
-                            .font(.body)
-                            .foregroundStyle(showsTimePicker ? Color.accentColor : .primary)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 36)
-                            .background(.primary.opacity(0.08), in: Capsule())
-                    }
-                    .accessibilityLabel("Time")
-                    .accessibilityValue(time)
-                    .accessibilityAddTraits(showsTimePicker ? .isSelected : [])
-                    .accessibilityIdentifier("selection-time-picker")
+                SelectionTimePickerHost {
+                    DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.compact)
+                        .accessibilityIdentifier("selection-time-picker")
                 }
             }
             HStack(spacing: 6) {
@@ -132,9 +108,7 @@ struct TaskSelectionDatePicker: View {
         .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        .onChange(of: includesTime) { _, enabled in
-            if !enabled { showsTimePicker = false }
-        }
+        .overlay { if includesTime { TimePopoverDismissal() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selection-date-picker")
         .accessibilityValue(store.selectionChanges[field].map(summary) ?? "Unchanged")
@@ -173,6 +147,46 @@ struct TaskSelectionDatePicker: View {
         case .day(let date): "\(date.formatted(date: .abbreviated, time: .omitted)). Existing times are kept. Tap Apply to save."
         case .set(let date): "\(date.formatted(date: .abbreviated, time: .shortened)). Tap Apply to save."
         case .exact(let intent): "\(intent.date.formatted(date: .abbreviated, time: intent.hasTime ? .shortened : .omitted)). Tap Apply to save."
+        }
+    }
+}
+
+private struct SelectionTimePickerHost<Content: View>: UIViewControllerRepresentable {
+    @ViewBuilder let content: Content
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller(rootView: content)
+        controller.view.backgroundColor = .clear
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.rootView = content
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: Controller, context: Context) -> CGSize? {
+        uiViewController.sizeThatFits(in: proposal.replacingUnspecifiedDimensions(by: UIView.layoutFittingExpandedSize))
+    }
+
+    final class Controller: UIHostingController<Content> {
+        override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+            if let sheet = view.window?.rootViewController?.presentedViewController {
+                sheet.present(controller, animated: animated, completion: completion)
+            } else {
+                super.present(controller, animated: animated, completion: completion)
+            }
+        }
+    }
+}
+
+private struct TimePopoverDismissal: UIViewRepresentable {
+    func makeUIView(context: Context) -> Surface { Surface() }
+    func updateUIView(_ view: Surface, context: Context) {}
+
+    final class Surface: UIView {
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            window?.rootViewController?.presentedViewController?.presentedViewController != nil
+                && super.point(inside: point, with: event)
         }
     }
 }

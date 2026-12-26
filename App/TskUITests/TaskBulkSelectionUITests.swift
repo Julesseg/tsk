@@ -89,8 +89,7 @@ import XCTest
             app.buttons["selection-" + field].tap()
             XCTAssertEqual(sheet.frame, compactFrame)
             setDatePickerTime(true, toggle: app.switches["selection-set-time"].firstMatch)
-            let time = app.buttons["selection-time-picker"]
-            time.tap()
+            app.datePickers["selection-time-picker"].buttons.firstMatch.tap()
             let minutes = app.pickerWheels.element(boundBy: 1)
             XCTAssertTrue(minutes.waitForExistence(timeout: 5))
             XCTAssertEqual(sheet.frame, compactFrame)
@@ -98,9 +97,12 @@ import XCTest
             let picker = app.otherElements["selection-date-picker"]
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS ':01'"), object: picker)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
-            time.tap()
+            let staged = try XCTUnwrap(picker.value as? String)
+            app.buttons["PopoverDismissRegion"].tap()
             XCTAssertTrue(minutes.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(picker.value as? String, staged)
             app.buttons["close-selection-date"].tap()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
             XCTAssertEqual(sheet.frame, compactFrame)
         }
     }
