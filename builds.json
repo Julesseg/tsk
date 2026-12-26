@@ -1,0 +1,32 @@
+[
+  {
+    "pr": 166,
+    "title": "fix(tasks): restore time editing for bulk Scheduled and Deadline changes",
+    "sha": "3dfeb80",
+    "time": "2026-12-26T11:10:51.298Z"
+  },
+  {
+    "pr": 165,
+    "title": "fix(workspace): keep the current page visible until tasks load",
+    "sha": "ddbe985",
+    "time": "2026-12-21T23:22:28.113Z"
+  },
+  {
+    "pr": 164,
+    "title": "fix(workspace): keep the title stationary during sync",
+    "sha": "06c15bb",
+    "time": "2026-12-21T20:41:53.549Z"
+  },
+  {
+    "pr": 163,
+    "title": "fix(notifications): dismiss delivered alerts for completed tasks",
+    "sha": "88a76aa",
+    "time": "2026-12-19T23:05:28.782Z"
+  },
+  {
+    "pr": 162,
+    "title": "perf(planner): reduce row updates during animated interactions",
+    "sha": "440b014",
+    "time": "2026-12-19T16:02:35.055Z"
+  }
+]
