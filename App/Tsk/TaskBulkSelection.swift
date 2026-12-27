@@ -90,26 +90,22 @@ struct TaskSelectionBar: View {
                     .accessibilityIdentifier("task-selection-error")
             }
             GlassEffectContainer(spacing: 8) {
-                VStack(alignment: .trailing, spacing: 8) {
-                    TaskSelectionOrganizationControls(store: store)
-                    dateControl(.scheduled)
-                    dateControl(.deadline)
-                    HStack(spacing: 12) {
-                        applyButton
-                        Spacer(minLength: 0)
-                        completeButton
-                    }
-                }
-                .opacity(store.selectionDateField == nil ? 1 : 0)
-                .allowsHitTesting(store.selectionDateField == nil)
-                .accessibilityHidden(store.selectionDateField != nil)
-                .overlay(alignment: .bottomTrailing) {
-                    if let field = store.selectionDateField {
-                        TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
-                            .frame(maxWidth: 360)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 28))
-                            .glassEffectID(field, in: glass)
-                            .glassEffectTransition(.matchedGeometry)
+                if let field = store.selectionDateField {
+                    TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
+                        .frame(maxWidth: 360)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                        .glassEffectID(field, in: glass)
+                        .glassEffectTransition(.matchedGeometry)
+                } else {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        TaskSelectionOrganizationControls(store: store)
+                        dateControl(.scheduled)
+                        dateControl(.deadline)
+                        HStack(spacing: 12) {
+                            applyButton
+                            Spacer(minLength: 0)
+                            completeButton
+                        }
                     }
                 }
             }
@@ -121,48 +117,44 @@ struct TaskSelectionBar: View {
         .allowsHitTesting(!store.isSelectionGestureActive)
     }
 
-    @ViewBuilder private func dateControl(_ field: TaskDateField) -> some View {
+    private func dateControl(_ field: TaskDateField) -> some View {
         let parameter: TaskRowParameter = field == .scheduled ? .scheduled : .deadline
         let modified = store.selectionDateIsModified(field)
-        if store.selectionDateField == field {
-            Color.clear.frame(width: 44, height: 44)
-        } else {
-            HStack(spacing: 0) {
-                if modified {
-                    Button { store.resetSelectionDate(field) } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .transition(.opacity)
-                    .accessibilityLabel("Reset " + parameter.title.lowercased())
-                    .accessibilityIdentifier("reset-selection-" + field.rawValue)
+        return HStack(spacing: 0) {
+            if modified {
+                Button { store.resetSelectionDate(field) } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                Button {
-                    store.error = nil
-                    store.selectionDateField = field
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: parameter.symbol)
-                        if modified, let change = store.selectionChanges[field] {
-                            Text(dateValue(change)).transition(.opacity)
-                        }
-                    }
-                    .padding(.horizontal, modified ? 16 : 0)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .accessibilityLabel(field == .scheduled ? "Scheduled for selected tasks" : "Deadline for selected tasks")
-                .accessibilityValue(modified ? "Modified" : "Unchanged")
-                .accessibilityIdentifier("selection-" + field.rawValue)
+                .transition(.opacity)
+                .accessibilityLabel("Reset " + parameter.title.lowercased())
+                .accessibilityIdentifier("reset-selection-" + field.rawValue)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
-            .glassEffect(.regular.tint(modified ? Color.accentColor.opacity(0.15) : .clear).interactive(), in: Capsule())
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: modified)
-            .glassEffectID(field, in: glass)
-            .glassEffectTransition(.matchedGeometry)
+            Button {
+                store.error = nil
+                store.selectionDateField = field
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: parameter.symbol)
+                    if modified, let change = store.selectionChanges[field] {
+                        Text(dateValue(change)).transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, modified ? 16 : 0)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(field == .scheduled ? "Scheduled for selected tasks" : "Deadline for selected tasks")
+            .accessibilityValue(modified ? "Modified" : "Unchanged")
+            .accessibilityIdentifier("selection-" + field.rawValue)
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .glassEffect(.regular.tint(modified ? Color.accentColor.opacity(0.15) : .clear).interactive(), in: Capsule())
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: modified)
+        .glassEffectID(field, in: glass)
+        .glassEffectTransition(.matchedGeometry)
     }
 
     private func dateValue(_ change: TaskDateChange) -> String {
