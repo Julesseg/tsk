@@ -74,6 +74,14 @@ import XCTest
         let removeScheduled = app.buttons["remove-scheduled"]
         XCTAssertTrue(removeScheduled.waitForExistence(timeout: 5))
         XCTAssertFalse(plannerSheet.exists)
+        let switchPicker = app.buttons["scheduled-switch-picker"]
+        switchPicker.tap()
+        let minutes = app.pickerWheels.element(boundBy: 1)
+        XCTAssertTrue(minutes.waitForExistence(timeout: 5))
+        minutes.adjust(toPickerWheelValue: "01")
+        switchPicker.tap()
+        XCTAssertTrue(app.datePickers["scheduled-picker"].waitForExistence(timeout: 5))
+        XCTAssertTrue(try XCTUnwrap(switchPicker.value as? String).contains(":01"))
         removeScheduled.tap()
         XCTAssertTrue(title.isHittable)
         closeTaskRow(app)

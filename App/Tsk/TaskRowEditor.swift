@@ -1,3 +1,4 @@
+import Portal
 import SwiftUI
 import TskCore
 
@@ -98,7 +99,7 @@ private struct TaskRowEditorContent: View {
                         .foregroundStyle(.secondary)
                     }
                     .frame(width: TaskSelectionRow.slotWidth, alignment: .leading)
-                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                    .frame(minHeight: 44, alignment: .topLeading)
                 }
                 TaskRowPriorityButton(editing: editing, onActivate: onActivate)
                 VStack(alignment: .leading, spacing: 2) {
@@ -254,17 +255,37 @@ struct TaskRowPickerButton<Label: View>: View {
     let onActivate: () -> Void
     @ViewBuilder let label: () -> Label
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Button {
-            onActivate()
-            editing.parameter = parameter
-        } label: {
-            label().contentShape(Rectangle())
+        let presented = editing.parameter == parameter
+        Lift(isPresented: Binding(
+            get: { editing.parameter == parameter },
+            set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
+        )) {
+            ZStack {
+                if presented {
+                    TaskRowPickerPanel {
+                        TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
+                    }
+                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                } else {
+                    Button {
+                        onActivate()
+                        editing.parameter = parameter
+                    } label: {
+                        label().contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(parameter.title)
+                    .accessibilityValue(parameter.value(in: editing.draft.taskDraft) ?? "Not set")
+                    .accessibilityIdentifier("row-" + parameter.rawValue)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter) {
-            TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
-        })
+        .liftConstrainedToWindow(.always)
+        .liftDismissal([.outsideTap, .blocksBackgroundInteraction])
+        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: presented)
         .disabled(!editing.isCapture && !editing.draft.canEdit)
         .allowsHitTesting(editing.isExpanded && !editing.isSaving)
         .accessibilityHidden(!editing.isExpanded || editing.isSaving)
@@ -323,6 +344,7 @@ private struct TaskRowParameterPicker: View {
     private let today: Date
     @State private var original: TaskDraft
     @State private var tagError: String?
+    @State private var showingTime = false
 
     init(editing: TaskRowEditing, parameter: TaskRowParameter, tags: [String], now: Date, dismiss: @escaping () -> Void) {
         self.editing = editing
@@ -384,17 +406,35 @@ private struct TaskRowParameterPicker: View {
 
     @ViewBuilder private var dateControls: some View {
         let day = selectedDate.calendarDay(includesTime: hasTime)
-        DatePicker(parameter.title, selection: day, in: (field == .scheduled && !hasTime ? today : .distantPast)..., displayedComponents: .date)
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .accessibilityLabel(parameter.title)
-            .accessibilityIdentifier(parameter.rawValue + "-picker")
-        Toggle("Set time", isOn: Binding(get: { hasTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }))
-            .accessibilityIdentifier(parameter.rawValue + "-has-time")
-        if hasTime {
+        if showingTime && hasTime {
             DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.compact)
+                .datePickerStyle(.wheel)
+                .labelsHidden()
                 .accessibilityIdentifier(parameter.rawValue + "-time-picker")
+        } else {
+            DatePicker(parameter.title, selection: day, in: (field == .scheduled && !hasTime ? today : .distantPast)..., displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .accessibilityLabel(parameter.title)
+                .accessibilityIdentifier(parameter.rawValue + "-picker")
+        }
+        HStack {
+            Toggle("Set time", isOn: Binding(get: { hasTime }, set: {
+                showingTime = $0
+                setDate(selectedDate.wrappedValue, hasTime: $0)
+            }))
+            .accessibilityIdentifier(parameter.rawValue + "-has-time")
+            if hasTime {
+                let value = showingTime
+                    ? selectedDate.wrappedValue.formatted(.dateTime.month().day())
+                    : selectedDate.wrappedValue.formatted(date: .omitted, time: .shortened)
+                Button(value) { showingTime.toggle() }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .accessibilityLabel(showingTime ? "Edit date" : "Edit time")
+                    .accessibilityValue(value)
+                    .accessibilityIdentifier(parameter.rawValue + "-switch-picker")
+            }
         }
         HStack {
             Button("Reset", systemImage: "arrow.counterclockwise") {

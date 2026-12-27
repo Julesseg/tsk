@@ -558,7 +558,7 @@ private struct TaskListRowContent: View {
     @ViewBuilder private var deadline: some View {
         if let editing {
             TaskRowPickerButton(editing: editing, parameter: .deadline, onActivate: activateRowControl) {
-                deadlineLabel.frame(maxHeight: .infinity, alignment: .trailing)
+                deadlineLabel
             }
             .layoutPriority(1)
         } else if displayedTask.deadline != nil {

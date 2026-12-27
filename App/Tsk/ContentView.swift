@@ -1,10 +1,12 @@
+import Portal
 import SwiftUI
 import TskCore
 import TskNative
 import EventKit
 
 struct ContentView: View {
-    private enum DaySheetPhase { case hidden, presented, offscreen }
+    @Namespace private var projectTitles
+    @State private var projectTitleFrame = CGRect.zero
 
     private enum ProjectAction {
         case rename(String), delete(String)
@@ -26,7 +28,7 @@ struct ContentView: View {
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
     @State private var daySheetSuspended = false
-    @State private var daySheetPhase = DaySheetPhase.hidden
+    @State private var daySheetPresented = false
     @State private var keyboardVisible = false
     @State private var isShowingSettings = false
     @State private var linkedStore: TaskStore?
@@ -59,17 +61,11 @@ struct ContentView: View {
             }
     }
 
-    private var opensRowDate: Bool {
-        let parameter = footerStore.rowEditing?.parameter
-        return parameter == .scheduled || parameter == .deadline
-    }
-
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
             let editing = footerStore.rowEditing
             let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
-            let exitsForDate = opensRowDate && daySheetPhase == .presented
-            return (editing?.parameter == nil || exitsForDate) && editing?.scopeChoice == nil &&
+            return editing?.parameter == nil && editing?.scopeChoice == nil &&
                 !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil && projectAction == nil
         }, set: { _ in })
@@ -83,24 +79,13 @@ struct ContentView: View {
     var body: some View {
         workspaceWithEditor
             .sheet(isPresented: presentsDaySheet, onDismiss: {
-                daySheetPhase = .hidden
+                daySheetPresented = false
                 dayPaging.isCalendarVisible = false
                 if isRequestingCapture { beginCapture() }
             }) {
-                daySheet
-                    .background {
-                        if opensRowDate && daySheetPhase == .presented {
-                            TaskDaySheetExit(reduceMotion: reduceMotion) {
-                                guard opensRowDate, daySheetPhase == .presented else { return }
-                                var transaction = Transaction()
-                                transaction.disablesAnimations = true
-                                withTransaction(transaction) { daySheetPhase = .offscreen }
-                            }
-                        }
-                    }
-                    .onAppear { daySheetPhase = .presented }
+                daySheet.onAppear { daySheetPresented = true }
             }
-            .environment(\.workspaceDaySheetPresented, daySheetPhase != .hidden)
+            .environment(\.workspaceDaySheetPresented, daySheetPresented)
             .environment(\.workspaceKeyboardVisible, keyboardVisible)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
@@ -194,7 +179,7 @@ struct ContentView: View {
         NavigationStack(path: $projectPath) {
             GeometryReader { _ in
                 List {
-                    TaskWorkspaceControls.projectChoices(store.workspaceProjects) { path in
+                    TaskWorkspaceControls.projectChoices(store.workspaceProjects, titles: projectTitles) { path in
                         projectPath.append(path.map { TaskProjectSelection.project($0.rawValue) } ?? .unassigned)
                     }
                     if store.workspaceProjects.isEmpty {
@@ -215,7 +200,7 @@ struct ContentView: View {
                 settingsToolbar
             }
             .navigationDestination(for: TaskProjectSelection.self) { project in
-                taskList(title: project.projectName ?? "No project")
+                taskList(project: project)
                     .onAppear { openProject(project) }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -373,12 +358,27 @@ struct ContentView: View {
             ? "Today" : store.displayedDay.formatted(.dateTime.weekday(.wide).day().month())
     }
 
-    private func taskList(title: String? = nil) -> some View {
-        TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: true)
-            .navigationTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
+    private func taskList(project: TaskProjectSelection? = nil) -> some View {
+        let title = project.map { $0.projectName ?? "No project" } ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title
+        return TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: true)
+            .overlay {
+                if let project {
+                    GeometryReader { proxy in
+                        Text(title)
+                            .font(.headline)
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
+                            .frame(width: projectTitleFrame.width)
+                            .sharedElementDestination(id: project, in: projectTitles)
+                            .position(x: proxy.size.width / 2, y: projectTitleFrame.midY - proxy.frame(in: .global).minY)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                workspaceTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
+                workspaceTitle(title, project: project)
                 projectToolbar
                 settingsToolbar
             }
@@ -395,7 +395,7 @@ struct ContentView: View {
             }
     }
 
-    @ToolbarContentBuilder private func workspaceTitle(_ title: String) -> some ToolbarContent {
+    @ToolbarContentBuilder private func workspaceTitle(_ title: String, project: TaskProjectSelection? = nil) -> some ToolbarContent {
         if store.navigationReturn != nil {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Back", systemImage: "chevron.backward") {
@@ -416,6 +416,10 @@ struct ContentView: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-title-text")
+                .foregroundStyle(project == nil ? Color.primary : Color.clear)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    if project != nil { projectTitleFrame = frame }
+                }
         }
     }
 

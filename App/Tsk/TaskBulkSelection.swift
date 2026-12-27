@@ -91,15 +91,25 @@ struct TaskSelectionBar: View {
             }
             GlassEffectContainer(spacing: 8) {
                 VStack(alignment: .trailing, spacing: 8) {
-                    if store.selectionDateField == nil {
-                        TaskSelectionOrganizationControls(store: store)
-                    }
+                    TaskSelectionOrganizationControls(store: store)
                     dateControl(.scheduled)
                     dateControl(.deadline)
                     HStack(spacing: 12) {
                         applyButton
                         Spacer(minLength: 0)
                         completeButton
+                    }
+                }
+                .opacity(store.selectionDateField == nil ? 1 : 0)
+                .allowsHitTesting(store.selectionDateField == nil)
+                .accessibilityHidden(store.selectionDateField != nil)
+                .overlay(alignment: .bottomTrailing) {
+                    if let field = store.selectionDateField {
+                        TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
+                            .frame(maxWidth: 360)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                            .glassEffectID(field, in: glass)
+                            .glassEffectTransition(.matchedGeometry)
                     }
                 }
             }
@@ -115,13 +125,7 @@ struct TaskSelectionBar: View {
         let parameter: TaskRowParameter = field == .scheduled ? .scheduled : .deadline
         let modified = store.selectionDateIsModified(field)
         if store.selectionDateField == field {
-            TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
-                .frame(maxWidth: 360)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { content in
-                    content.glassEffect(.regular.tint(modified ? Color.accentColor.opacity(0.15) : .clear), in: RoundedRectangle(cornerRadius: 28))
-                }
-                .glassEffectID(field, in: glass)
-                .glassEffectTransition(.matchedGeometry)
+            Color.clear.frame(width: 44, height: 44)
         } else {
             HStack(spacing: 0) {
                 if modified {

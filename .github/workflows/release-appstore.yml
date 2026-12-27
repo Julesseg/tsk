@@ -103,7 +103,7 @@ jobs:
       - name: Select Xcode 27
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "27.0"
+          xcode-version: "27.2"
 
       # Write the API key where both xcodebuild and altool look for it:
       # ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8

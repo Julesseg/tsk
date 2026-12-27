@@ -1,3 +1,4 @@
+import Portal
 import SwiftUI
 import TskCore
 
@@ -30,6 +31,7 @@ struct TaskDaySheetSuspended: PreferenceKey {
 
     static func menu(_ workspace: Binding<WorkspaceView>, projects: ProjectTree) -> some View {
         Menu {
+            Button("Browse projects", systemImage: "folder") { workspace.wrappedValue = .projects }
             Section("Projects") {
                 projectChoices(projects) { workspace.wrappedValue = .project($0) }
             }
@@ -46,9 +48,15 @@ struct TaskDaySheetSuspended: PreferenceKey {
         .accessibilityIdentifier("workspace-menu")
     }
 
-    @ViewBuilder static func projectChoices(_ projects: ProjectTree, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
-        Button("No project") { select(nil) }
-        projectRows(projects.active, select: select)
+    @ViewBuilder static func projectChoices(_ projects: ProjectTree, titles: Namespace.ID? = nil, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
+        Button { select(nil) } label: {
+            if let titles {
+                Text("No project").sharedElementSource(id: TaskProjectSelection.unassigned, in: titles)
+            } else {
+                Text("No project")
+            }
+        }
+        projectRows(projects.active, titles: titles, select: select)
         if !projects.archived.isEmpty {
             Menu("Archived projects", systemImage: "archivebox") {
                 projectRows(projects.archived, select: select)
@@ -56,11 +64,17 @@ struct TaskDaySheetSuspended: PreferenceKey {
         }
     }
 
-    private static func projectRows(_ projects: [ProjectTreeRow], select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
+    private static func projectRows(_ projects: [ProjectTreeRow], titles: Namespace.ID? = nil, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
         ForEach(projects) { row in
             let name = row.name.isEmpty ? "." : row.name
-            Button(String(repeating: " ", count: row.depth) + name) {
-                select(row.path)
+            Button { select(row.path) } label: {
+                if let titles {
+                    Text(name)
+                        .sharedElementSource(id: TaskProjectSelection.project(row.path.rawValue), in: titles)
+                        .padding(.leading, CGFloat(row.depth) * 16)
+                } else {
+                    Text(String(repeating: " ", count: row.depth) + name)
+                }
             }
             .disabled(!row.isProject)
             .accessibilityLabel(row.path.rawValue)

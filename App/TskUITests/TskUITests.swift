@@ -6,6 +6,7 @@ final class TskUITests: XCTestCase {
 
     func testWorkspaceToolbarsOpenInboxAndExactProjects() throws {
         let app = taskTestApplication()
+        app.launchEnvironment["TSK_UI_DISABLE_ANIMATIONS"] = nil
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
         let orphan = UUID().uuidString
@@ -67,6 +68,14 @@ final class TskUITests: XCTestCase {
         XCTAssertFalse(archived.exists)
         tapTaskControl(projectButton("ios"), app: app)
         XCTAssertTrue(taskRow(named: "iOS task", app: app).waitForExistence(timeout: 5))
+        tapTaskControl(menu, app: app)
+        tapTaskControl(app.buttons["Browse projects"], app: app)
+        let project = app.buttons["project-app.tsk"]
+        tapTaskControl(project, app: app)
+        XCTAssertTrue(taskRow(named: "Parent task", app: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["workspace-title-text"].wait(for: \.label, toEqual: "app.tsk", timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(project.waitForExistence(timeout: 5))
         openPlanner(app: app)
         assertTodayTaskList(app)
     }
