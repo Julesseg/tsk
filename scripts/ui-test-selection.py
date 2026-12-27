@@ -18,6 +18,7 @@ PARTITIONS = {
         'TaskActionURLUITests/testInstalledCallerReceivesAddedTaskID',
         'CalendarPresentationUITests/testHidingCalendarRemovesItsEventAndKeepsTaskUsable',
         'TaskBulkSelectionUITests/testBulkDateFailureRetainsPendingOperationAndEverySelectedTask',
+        'TaskBulkSelectionUITests/testEditScheduledAndDeadlineTimesForSelectedTasks',
         'TaskBulkSelectionUITests/testOrganizeSelectedTasksAndRetainVisibleSelection',
         'TaskBulkSelectionUITests/testScheduledSlotSelectsOnTouchDownAndSweepsWithoutMovingRows',
         'TaskScheduledUITests/testNativeDragMovesSelectedRowsAndSchedulesTaskOnEvent',

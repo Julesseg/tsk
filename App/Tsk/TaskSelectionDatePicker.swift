@@ -76,9 +76,11 @@ struct TaskSelectionDatePicker: View {
                 .font(.subheadline)
                 .accessibilityIdentifier("selection-set-time")
             if includesTime {
-                DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.compact)
-                    .accessibilityIdentifier("selection-time-picker")
+                SelectionTimePickerHost {
+                    DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.compact)
+                        .accessibilityIdentifier("selection-time-picker")
+                }
             }
             HStack(spacing: 6) {
                 Button { store.resetSelectionDate(field) } label: {
@@ -106,6 +108,7 @@ struct TaskSelectionDatePicker: View {
         .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+        .overlay { if includesTime { TimePopoverDismissal() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("selection-date-picker")
         .accessibilityValue(store.selectionChanges[field].map(summary) ?? "Unchanged")
@@ -144,6 +147,46 @@ struct TaskSelectionDatePicker: View {
         case .day(let date): "\(date.formatted(date: .abbreviated, time: .omitted)). Existing times are kept. Tap Apply to save."
         case .set(let date): "\(date.formatted(date: .abbreviated, time: .shortened)). Tap Apply to save."
         case .exact(let intent): "\(intent.date.formatted(date: .abbreviated, time: intent.hasTime ? .shortened : .omitted)). Tap Apply to save."
+        }
+    }
+}
+
+private struct SelectionTimePickerHost<Content: View>: UIViewControllerRepresentable {
+    @ViewBuilder let content: Content
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller(rootView: content)
+        controller.view.backgroundColor = .clear
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.rootView = content
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: Controller, context: Context) -> CGSize? {
+        uiViewController.sizeThatFits(in: proposal.replacingUnspecifiedDimensions(by: UIView.layoutFittingExpandedSize))
+    }
+
+    final class Controller: UIHostingController<Content> {
+        override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+            if let sheet = view.window?.rootViewController?.presentedViewController {
+                sheet.present(controller, animated: animated, completion: completion)
+            } else {
+                super.present(controller, animated: animated, completion: completion)
+            }
+        }
+    }
+}
+
+private struct TimePopoverDismissal: UIViewRepresentable {
+    func makeUIView(context: Context) -> Surface { Surface() }
+    func updateUIView(_ view: Surface, context: Context) {}
+
+    final class Surface: UIView {
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            window?.rootViewController?.presentedViewController?.presentedViewController != nil
+                && super.point(inside: point, with: event)
         }
     }
 }
