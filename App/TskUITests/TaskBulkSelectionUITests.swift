@@ -103,9 +103,15 @@ import XCTest
             XCTAssertEqual(sheet.frame, compactFrame)
             let toggle = app.switches["selection-set-time"].firstMatch
             let switchFrame = toggle.frame
-            setDatePickerTime(true, toggle: toggle)
+            let time = app.datePickers["selection-time-picker"]
+            XCTAssertFalse(time.exists)
+            let thumb = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+            let end = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+            thumb.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertTrue(time.waitForExistence(timeout: 10))
+            XCTAssertEqual(toggle.value as? String, "1")
             XCTAssertEqual(toggle.frame, switchFrame)
-            app.datePickers["selection-time-picker"].buttons.firstMatch.tap()
+            time.buttons.firstMatch.tap()
             let minutes = app.pickerWheels.element(boundBy: 1)
             XCTAssertTrue(minutes.waitForExistence(timeout: 5))
             XCTAssertEqual(sheet.frame, compactFrame)
