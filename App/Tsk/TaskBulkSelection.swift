@@ -6,7 +6,7 @@ import TskCore
 extension TaskStore {
     func toggleSelection(_ id: UUID) {
         guard !isSelectionPressActive, !isSaving else { return }
-        if selectionDateField != nil { selectionDateField = nil; return }
+        if selectionPicker != nil { selectionPicker = nil; return }
         let generation = taskSelectionGeneration
         let context = completionContext
         Task {
@@ -55,7 +55,7 @@ extension TaskStore {
             _ = try await manager.applySelection(ids: Array(ids), changes: changes)
             if generation == taskSelectionGeneration {
                 selectionChanges = TaskSelectionChanges()
-                selectionDateField = nil
+                selectionPicker = nil
                 if changes.complete { endTaskSelection() }
             }
             await reload()
@@ -73,10 +73,34 @@ extension TaskStore {
     }
 }
 
+struct TaskSelectionPicker<Control: View, Panel: View>: View {
+    let store: TaskStore
+    let picker: TaskStore.SelectionPicker
+    @ViewBuilder let control: () -> Control
+    @ViewBuilder let panel: () -> Panel
+    @Namespace private var glass
+
+    var body: some View {
+        if store.selectionPicker == nil || store.selectionPicker == picker {
+            GlassEffectContainer {
+                if store.selectionPicker == picker {
+                    panel()
+                        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                        .glassEffectID(picker, in: glass)
+                        .glassEffectTransition(.matchedGeometry)
+                } else {
+                    control()
+                        .glassEffectID(picker, in: glass)
+                        .glassEffectTransition(.matchedGeometry)
+                }
+            }
+        }
+    }
+}
+
 struct TaskSelectionBar: View {
     let store: TaskStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var glass
     let calendars: TaskSelectionCalendars
 
     var body: some View {
@@ -89,24 +113,16 @@ struct TaskSelectionBar: View {
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityIdentifier("task-selection-error")
             }
-            GlassEffectContainer(spacing: 8) {
-                if let field = store.selectionDateField {
-                    TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
-                        .frame(maxWidth: 360)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 28))
-                        .glassEffectID(field, in: glass)
-                        .glassEffectTransition(.matchedGeometry)
-                } else {
-                    VStack(alignment: .trailing, spacing: 8) {
-                        TaskSelectionOrganizationControls(store: store)
-                        dateControl(.scheduled)
-                        dateControl(.deadline)
-                        HStack(spacing: 12) {
-                            applyButton
-                            Spacer(minLength: 0)
-                            completeButton
-                        }
-                    }
+            if store.selectionPicker == nil || store.selectionPicker == .tags {
+                TaskSelectionOrganizationControls(store: store)
+            }
+            dateControl(.scheduled)
+            dateControl(.deadline)
+            if store.selectionPicker == nil {
+                HStack(spacing: 12) {
+                    applyButton
+                    Spacer(minLength: 0)
+                    completeButton
                 }
             }
         }
@@ -118,6 +134,15 @@ struct TaskSelectionBar: View {
     }
 
     private func dateControl(_ field: TaskDateField) -> some View {
+        TaskSelectionPicker(store: store, picker: .date(field)) {
+            dateButton(field)
+        } panel: {
+            TaskSelectionDatePicker(store: store, field: field, calendars: calendars)
+                .frame(maxWidth: 360)
+        }
+    }
+
+    private func dateButton(_ field: TaskDateField) -> some View {
         let parameter: TaskRowParameter = field == .scheduled ? .scheduled : .deadline
         let modified = store.selectionDateIsModified(field)
         return HStack(spacing: 0) {
@@ -133,7 +158,7 @@ struct TaskSelectionBar: View {
             }
             Button {
                 store.error = nil
-                store.selectionDateField = field
+                store.selectionPicker = .date(field)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: parameter.symbol)
@@ -153,8 +178,6 @@ struct TaskSelectionBar: View {
         .foregroundStyle(.primary)
         .glassEffect(.regular.tint(modified ? Color.accentColor.opacity(0.15) : .clear).interactive(), in: Capsule())
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: modified)
-        .glassEffectID(field, in: glass)
-        .glassEffectTransition(.matchedGeometry)
     }
 
     private func dateValue(_ change: TaskDateChange) -> String {

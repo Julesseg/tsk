@@ -59,7 +59,7 @@ struct TaskSelectionDatePicker: View {
             HStack {
                 Label(parameter.title, systemImage: parameter.symbol)
                 Spacer()
-                Button { store.selectionDateField = nil } label: {
+                Button { store.selectionPicker = nil } label: {
                     Image(systemName: "checkmark")
                         .frame(width: 32, height: 32)
                         .background(.primary.opacity(0.08), in: Circle())
@@ -72,13 +72,12 @@ struct TaskSelectionDatePicker: View {
             TaskSelectionCalendar(calendars: calendars, field: field,
                                   selection: selectedDate.calendarDay(includesTime: includesTime), minimumDate: minimumDate)
                 .fixedSize(horizontal: false, vertical: true)
-            Toggle("Set time", isOn: Binding(get: { includesTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }))
-                .font(.subheadline)
-                .accessibilityIdentifier("selection-set-time")
-            if includesTime {
+            TaskTimeControl(enabled: Binding(get: { includesTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }),
+                            toggleID: "selection-set-time") {
                 SelectionTimePickerHost {
                     DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
                         .datePickerStyle(.compact)
+                        .labelsHidden()
                         .accessibilityIdentifier("selection-time-picker")
                 }
             }
@@ -148,6 +147,29 @@ struct TaskSelectionDatePicker: View {
         case .set(let date): "\(date.formatted(date: .abbreviated, time: .shortened)). Tap Apply to save."
         case .exact(let intent): "\(intent.date.formatted(date: .abbreviated, time: intent.hasTime ? .shortened : .omitted)). Tap Apply to save."
         }
+    }
+}
+
+struct TaskTimeControl<Picker: View>: View {
+    @Binding var enabled: Bool
+    let toggleID: String
+    @ViewBuilder let picker: () -> Picker
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack {
+            Text("Set time")
+            Spacer(minLength: 4)
+            if enabled {
+                picker().fixedSize().transition(.opacity)
+            }
+            Toggle("Set time", isOn: $enabled)
+                .labelsHidden()
+                .accessibilityIdentifier(toggleID)
+        }
+        .font(.subheadline)
+        .frame(minHeight: 44)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: enabled)
     }
 }
 

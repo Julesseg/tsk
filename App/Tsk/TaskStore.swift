@@ -174,7 +174,7 @@ final class TaskStore {
             if isSelectingTasks != selecting { isSelectingTasks = selecting }
             if !selecting {
                 selectionChanges = TaskSelectionChanges()
-                selectionDateField = nil
+                selectionPicker = nil
                 error = nil
             }
         }
@@ -182,7 +182,11 @@ final class TaskStore {
     var selectionChanges = TaskSelectionChanges() {
         didSet { error = nil }
     }
-    var selectionDateField: TaskDateField?
+    enum SelectionPicker: Hashable {
+        case date(TaskDateField)
+        case tags
+    }
+    var selectionPicker: SelectionPicker?
     var isSelectionGestureActive = false
     @ObservationIgnored private var selectionSweep: TaskSelectionSweep?
     var selectionGestureTasks: [TaskRecord]?
@@ -194,7 +198,7 @@ final class TaskStore {
     }
 
     func activateSelectionGesture(startingAt initial: UUID) -> Bool {
-        guard !isSaving, !isSelectionGestureActive, rowEditing == nil, taskDrag == nil, selectionDateField == nil else { return false }
+        guard !isSaving, !isSelectionGestureActive, rowEditing == nil, taskDrag == nil, selectionPicker == nil else { return false }
         let tasks = visibleTasks
         guard let sweep = TaskSelectionSweep(in: tasks, from: selectedTaskIDs, startingAt: initial) else { return false }
         pendingLocation = nil
@@ -222,7 +226,7 @@ final class TaskStore {
         isSelectionPressActive = false
         taskSelectionGeneration += 1
         selectedTaskIDs = []
-        selectionDateField = nil
+        selectionPicker = nil
         selectionChanges = TaskSelectionChanges()
         error = nil
         endSelectionGesture()
@@ -496,7 +500,7 @@ extension TaskStore {
         return nil
     }
 
-    var canDragTasks: Bool { taskDragContext != nil && taskDrag == nil && (!isSelectingTasks || !selectedTaskIDs.isEmpty) && !isSelectionGestureActive && !isSelectionPressActive && selectionDateField == nil && !isSaving && rowEditing == nil }
+    var canDragTasks: Bool { taskDragContext != nil && taskDrag == nil && (!isSelectingTasks || !selectedTaskIDs.isEmpty) && !isSelectionGestureActive && !isSelectionPressActive && selectionPicker == nil && !isSaving && rowEditing == nil }
 
     func beginTaskDrag(id: UUID) -> Bool {
         guard canDragTasks, let context = taskDragContext, !isSelectingTasks || selectedTaskIDs.contains(id) else { return false }

@@ -1,18 +1,15 @@
-import Portal
 import SwiftUI
 import TskCore
 import TskNative
 import EventKit
 
 struct ContentView: View {
-    @Namespace private var projectTitles
-    @State private var projectTitleFrame = CGRect.zero
-
     private enum ProjectAction {
-        case rename(String), delete(String)
+        case create, rename(String), delete(String)
 
         var title: String {
             switch self {
+            case .create: "New project"
             case .rename: "Rename or move project"
             case .delete: "Delete project?"
             }
@@ -64,8 +61,9 @@ struct ContentView: View {
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
             let editing = footerStore.rowEditing
-            let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
-            return editing?.parameter == nil && editing?.scopeChoice == nil &&
+            let hidesForKeyboard = !footerStore.isSelectingTasks && editing?.isCapture != false &&
+                (keyboardVisible || editing?.isTextInputActive == true)
+            return editing?.scopeChoice == nil &&
                 !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil && projectAction == nil
         }, set: { _ in })
@@ -96,10 +94,17 @@ struct ContentView: View {
                 set: { if !$0 { projectAction = nil } }
             ), presenting: projectAction) { action in
                 switch action {
-                case .rename(let source):
+                case .create, .rename:
                     TextField("Full project path", text: $projectName)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                case .delete: EmptyView()
+                }
+                switch action {
+                case .create:
+                    Button("Open project") { workspaceSelection.wrappedValue = .project(UTF8String(projectName)) }
+                        .disabled(projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                case .rename(let source):
                     Button("Save") { changeProject(source, to: projectName) }
                         .disabled(projectName.isEmpty || UTF8String(projectName) == UTF8String(source))
                 case .delete(let source):
@@ -108,6 +113,7 @@ struct ContentView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { action in
                 switch action {
+                case .create: Text("Save a task in this project to keep it in the menu.")
                 case .rename: Text("Edit the full path to rename or move this project and its subprojects.")
                 case .delete(let source): Text("Tasks in \(source) will keep their history but have no project. Subprojects and their tasks stay as they are.")
                 }
@@ -165,7 +171,10 @@ struct ContentView: View {
     }
 
     private var workspaceControls: TaskWorkspaceControls {
-        TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture)
+        TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture) {
+            projectName = ""
+            projectAction = .create
+        }
     }
 
     private var tasksWorkspace: some View {
@@ -179,7 +188,7 @@ struct ContentView: View {
         NavigationStack(path: $projectPath) {
             GeometryReader { _ in
                 List {
-                    TaskWorkspaceControls.projectChoices(store.workspaceProjects, titles: projectTitles) { path in
+                    TaskWorkspaceControls.projectChoices(store.workspaceProjects) { path in
                         projectPath.append(path.map { TaskProjectSelection.project($0.rawValue) } ?? .unassigned)
                     }
                     if store.workspaceProjects.isEmpty {
@@ -200,7 +209,7 @@ struct ContentView: View {
                 settingsToolbar
             }
             .navigationDestination(for: TaskProjectSelection.self) { project in
-                taskList(project: project)
+                taskList(title: project.projectName ?? "No project")
                     .onAppear { openProject(project) }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -358,27 +367,12 @@ struct ContentView: View {
             ? "Today" : store.displayedDay.formatted(.dateTime.weekday(.wide).day().month())
     }
 
-    private func taskList(project: TaskProjectSelection? = nil) -> some View {
-        let title = project.map { $0.projectName ?? "No project" } ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title
-        return TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: true)
-            .overlay {
-                if let project {
-                    GeometryReader { proxy in
-                        Text(title)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .accessibilityHidden(true)
-                            .frame(width: projectTitleFrame.width)
-                            .sharedElementDestination(id: project, in: projectTitles)
-                            .position(x: proxy.size.width / 2, y: projectTitleFrame.midY - proxy.frame(in: .global).minY)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-            .navigationTitle(title)
+    private func taskList(title: String? = nil) -> some View {
+        TaskListView(store: store, calendar: calendar, dayPaging: dayPaging, hasWorkspaceFooter: true)
+            .navigationTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                workspaceTitle(title, project: project)
+                workspaceTitle(title ?? dayPageTitle ?? store.navigationTitle ?? store.selectedWorkspaceView.title)
                 projectToolbar
                 settingsToolbar
             }
@@ -395,7 +389,7 @@ struct ContentView: View {
             }
     }
 
-    @ToolbarContentBuilder private func workspaceTitle(_ title: String, project: TaskProjectSelection? = nil) -> some ToolbarContent {
+    @ToolbarContentBuilder private func workspaceTitle(_ title: String) -> some ToolbarContent {
         if store.navigationReturn != nil {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Back", systemImage: "chevron.backward") {
@@ -416,10 +410,6 @@ struct ContentView: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-title-text")
-                .foregroundStyle(project == nil ? Color.primary : Color.clear)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                    if project != nil { projectTitleFrame = frame }
-                }
         }
     }
 

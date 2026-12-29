@@ -6,7 +6,6 @@ final class TskUITests: XCTestCase {
 
     func testWorkspaceToolbarsOpenInboxAndExactProjects() throws {
         let app = taskTestApplication()
-        app.launchEnvironment["TSK_UI_DISABLE_ANIMATIONS"] = nil
         app.launchEnvironment["TSK_TEST_REPLICA_NAME"] = UUID().uuidString
         app.launchEnvironment["TSK_TEST_CALENDAR_PRESENTATION"] = "empty"
         let orphan = UUID().uuidString
@@ -55,6 +54,7 @@ final class TskUITests: XCTestCase {
         tapTaskControl(menu, app: app)
         let archived = app.buttons["Archived projects"]
         XCTAssertTrue(archived.waitForExistence(timeout: 5))
+        XCTAssertLessThan(app.buttons["New project…"].frame.midY, archived.frame.midY)
         XCTAssertTrue(projectButton("history").exists)
         XCTAssertFalse(projectButton("ios").exists)
         tapTaskControl(archived, app: app)
@@ -69,13 +69,12 @@ final class TskUITests: XCTestCase {
         tapTaskControl(projectButton("ios"), app: app)
         XCTAssertTrue(taskRow(named: "iOS task", app: app).waitForExistence(timeout: 5))
         tapTaskControl(menu, app: app)
-        tapTaskControl(app.buttons["Browse projects"], app: app)
-        let project = app.buttons["project-app.tsk"]
-        tapTaskControl(project, app: app)
-        XCTAssertTrue(taskRow(named: "Parent task", app: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["workspace-title-text"].wait(for: \.label, toEqual: "app.tsk", timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(project.waitForExistence(timeout: 5))
+        tapTaskControl(app.buttons["New project…"], app: app)
+        let project = app.alerts["New project"]
+        XCTAssertTrue(project.textFields.firstMatch.waitForExistence(timeout: 5))
+        project.typeText("app.next")
+        tapTaskControl(project.buttons["Open project"], app: app)
+        XCTAssertTrue(app.navigationBars["app.next"].waitForExistence(timeout: 5))
         openPlanner(app: app)
         assertTodayTaskList(app)
     }

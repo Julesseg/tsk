@@ -4,53 +4,56 @@ import TskCore
 struct TaskSelectionOrganizationControls: View {
     let store: TaskStore
     @State private var isCreatingProject = false
-    @State private var isChoosingTag = false
     @State private var projectName = ""
 
     var body: some View {
         let projectValue = store.selectionChanges.project.map { $0.isEmpty ? "None" : $0 }
         let priorityValue = store.selectionChanges.priority.map(TaskRowParameter.priorityTitle)
         VStack(alignment: .trailing, spacing: 8) {
-            Menu {
-                ForEach(store.availableProjects.map { UTF8String($0) }) { project in
-                    Button(project.rawValue) { store.selectionChanges.project = project.rawValue }
+            if store.selectionPicker == nil {
+                Menu {
+                    TaskWorkspaceControls.projectChoices(store.workspaceProjects, newProject: {
+                        projectName = ""
+                        isCreatingProject = true
+                    }) { store.selectionChanges.project = $0?.rawValue ?? "" }
+                    if store.selectionChanges.project != nil {
+                        Button("Leave unchanged") { store.selectionChanges.project = nil }
+                    }
+                } label: {
+                    pill(.project, value: projectValue)
                 }
-                Button("New project…", systemImage: "folder.badge.plus") {
-                    projectName = ""
-                    isCreatingProject = true
-                }
-                Button("Clear project") { store.selectionChanges.project = "" }
-                if store.selectionChanges.project != nil {
-                    Button("Leave unchanged") { store.selectionChanges.project = nil }
-                }
-            } label: {
-                pill(.project, value: projectValue)
+                .menuOrder(.fixed)
+                .selectionControl(.project, value: projectValue)
             }
-            .selectionControl(.project, value: projectValue)
-            Button {
-                isChoosingTag = true
-            } label: {
-                pill(.tags, value: tagValue)
-            }
-            .selectionControl(.tags, value: tagValue)
-            .popover(isPresented: $isChoosingTag, attachmentAnchor: .rect(.bounds)) {
-                TaskSelectionTagPicker(store: store)
-                    .presentationCompactAdaptation(.popover)
-            }
-            Menu {
-                ForEach(["H", "M", "L"], id: \.self) { priority in
-                    Button(TaskRowParameter.priorityTitle(priority)) { store.selectionChanges.priority = priority }
+            TaskSelectionPicker(store: store, picker: .tags) {
+                Button {
+                    store.error = nil
+                    store.selectionPicker = .tags
+                } label: {
+                    pill(.tags, value: tagValue)
                 }
-                Button("Clear priority") { store.selectionChanges.priority = "" }
-                if store.selectionChanges.priority != nil {
-                    Button("Leave unchanged") { store.selectionChanges.priority = nil }
-                }
-            } label: {
-                pill(.priority, value: priorityValue)
+                .selectionControl(.tags, value: tagValue)
+            } panel: {
+                TaskSelectionTagPicker(store: store) { store.selectionPicker = nil }
             }
-            .selectionControl(.priority, value: priorityValue)
+            // Keep even a short panel over its source, four controls above the bottom.
+            .frame(minHeight: store.selectionPicker == .tags ? 44 + 4 * (44 + 8) : nil, alignment: .top)
+            if store.selectionPicker == nil {
+                Menu {
+                    ForEach(["H", "M", "L"], id: \.self) { priority in
+                        Button(TaskRowParameter.priorityTitle(priority)) { store.selectionChanges.priority = priority }
+                    }
+                    Button("Clear priority") { store.selectionChanges.priority = "" }
+                    if store.selectionChanges.priority != nil {
+                        Button("Leave unchanged") { store.selectionChanges.priority = nil }
+                    }
+                } label: {
+                    pill(.priority, value: priorityValue)
+                }
+                .selectionControl(.priority, value: priorityValue)
+            }
         }
-        .preference(key: TaskDaySheetSuspended.self, value: isCreatingProject || isChoosingTag)
+        .preference(key: TaskDaySheetSuspended.self, value: isCreatingProject)
         .buttonStyle(.plain)
         .sheet(isPresented: $isCreatingProject) {
             NavigationStack {
@@ -113,9 +116,9 @@ private extension View {
     }
 }
 
-private struct TaskSelectionTagPicker: View {
+struct TaskSelectionTagPicker: View {
     let store: TaskStore
-    @Environment(\.dismiss) private var dismiss
+    let dismiss: () -> Void
     @State private var query = ""
 
     var body: some View {

@@ -1,4 +1,3 @@
-import Portal
 import SwiftUI
 import TskCore
 
@@ -99,7 +98,7 @@ private struct TaskRowEditorContent: View {
                         .foregroundStyle(.secondary)
                     }
                     .frame(width: TaskSelectionRow.slotWidth, alignment: .leading)
-                    .frame(minHeight: 44, alignment: .topLeading)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
                 }
                 TaskRowPriorityButton(editing: editing, onActivate: onActivate)
                 VStack(alignment: .leading, spacing: 2) {
@@ -164,20 +163,13 @@ private struct TaskRowEditorContent: View {
 
     private var project: some View {
         let name = editing.draft.taskDraft.project
-        let choices = Set((store.availableProjects + [name]).filter { !$0.isEmpty }.map { UTF8String($0) }).sorted()
+        let projects = name.isEmpty || store.availableProjects.contains(where: { UTF8String($0) == UTF8String(name) })
+            ? store.workspaceProjects : ProjectTree(store.availableProjects + [name])
         return Menu {
-            Picker("Project", selection: Binding(
-                get: { UTF8String(editing.draft.taskDraft.project) },
-                set: { editing.draft.taskDraft.project = $0.rawValue }
-            )) {
-                Text("No project").tag(UTF8String(""))
-                ForEach(choices) { Text($0.rawValue).tag($0) }
-            }
-            Button("New project…", systemImage: "folder.badge.plus") {
+            TaskWorkspaceControls.projectChoices(projects, newProject: {
                 onActivate()
                 editing.parameter = .project
-            }
-            .accessibilityIdentifier("row-new-project")
+            }) { editing.draft.taskDraft.project = $0?.rawValue ?? "" }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "folder")
@@ -189,6 +181,7 @@ private struct TaskRowEditorContent: View {
             .contentShape(Rectangle())
             .background { TaskMenuActivation(action: onActivate).allowsHitTesting(false).accessibilityHidden(true) }
         }
+        .menuOrder(.fixed)
         .font(.caption)
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
@@ -255,37 +248,17 @@ struct TaskRowPickerButton<Label: View>: View {
     let onActivate: () -> Void
     @ViewBuilder let label: () -> Label
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        let presented = editing.parameter == parameter
-        Lift(isPresented: Binding(
-            get: { editing.parameter == parameter },
-            set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
-        )) {
-            ZStack {
-                if presented {
-                    TaskRowPickerPanel {
-                        TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
-                    }
-                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
-                } else {
-                    Button {
-                        onActivate()
-                        editing.parameter = parameter
-                    } label: {
-                        label().contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(parameter.title)
-                    .accessibilityValue(parameter.value(in: editing.draft.taskDraft) ?? "Not set")
-                    .accessibilityIdentifier("row-" + parameter.rawValue)
-                }
-            }
+        Button {
+            onActivate()
+            editing.parameter = parameter
+        } label: {
+            label().contentShape(Rectangle())
         }
-        .liftConstrainedToWindow(.always)
-        .liftDismissal([.outsideTap, .blocksBackgroundInteraction])
-        .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: presented)
+        .buttonStyle(.plain)
+        .modifier(TaskRowPickerPresentation(editing: editing, parameter: parameter) {
+            TaskRowParameterPicker(editing: editing, parameter: parameter, tags: tags, now: editing.referenceDate) { editing.parameter = nil }
+        })
         .disabled(!editing.isCapture && !editing.draft.canEdit)
         .allowsHitTesting(editing.isExpanded && !editing.isSaving)
         .accessibilityHidden(!editing.isExpanded || editing.isSaving)
@@ -297,23 +270,67 @@ private struct TaskRowPickerPresentation<Picker: View>: ViewModifier {
     let parameter: TaskRowParameter
     var value: String? = nil
     @ViewBuilder let picker: () -> Picker
-    @Environment(\.workspaceDaySheetPresented) private var daySheetPresented
-    @Namespace private var presentationNamespace
+    @Environment(TaskURLController.self) private var automation
 
     func body(content: Content) -> some View {
         content
-            .matchedTransitionSource(id: parameter.id, in: presentationNamespace)
-            .popover(isPresented: Binding(
-                get: { editing.parameter == parameter && !daySheetPresented },
-                set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
-            ), attachmentAnchor: .rect(.bounds)) {
-                TaskRowPickerPanel(content: picker)
-                    .navigationTransition(.zoom(sourceID: parameter.id, in: presentationNamespace))
-                    .presentationCompactAdaptation(.popover)
+            .background {
+                TaskRowPopover(isPresented: Binding(
+                    get: { editing.parameter == parameter },
+                    set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
+                )) {
+                    TaskRowPickerPanel(content: picker).environment(automation)
+                }
+                .allowsHitTesting(false)
             }
             .accessibilityLabel(parameter.title)
             .accessibilityValue(value ?? parameter.value(in: editing.draft.taskDraft) ?? "Not set")
             .accessibilityIdentifier("row-" + parameter.rawValue)
+    }
+}
+
+private struct TaskRowPopover<Content: View>: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeUIViewController(context: Context) -> Anchor { Anchor() }
+
+    func updateUIViewController(_ anchor: Anchor, context: Context) {
+        guard isPresented else {
+            anchor.picker?.dismiss(animated: !reduceMotion)
+            anchor.picker = nil
+            return
+        }
+        guard anchor.picker == nil, let root = anchor.view.window?.rootViewController else { return }
+        let picker = UIHostingController(rootView: content())
+        picker.sizingOptions = .preferredContentSize
+        picker.view.backgroundColor = .clear
+        picker.modalPresentationStyle = .popover
+        picker.preferredTransition = .zoom { [weak anchor] _ in anchor?.view }
+        let popover = picker.popoverPresentationController
+        popover?.sourceView = anchor.view
+        popover?.sourceRect = anchor.view.bounds
+        popover?.delegate = anchor
+        anchor.dismissed = { isPresented = false }
+        anchor.picker = picker
+        (root.presentedViewController ?? root).present(picker, animated: !reduceMotion)
+    }
+
+    static func dismantleUIViewController(_ anchor: Anchor, coordinator: ()) {
+        anchor.picker?.dismiss(animated: false)
+    }
+
+    final class Anchor: UIViewController, UIPopoverPresentationControllerDelegate {
+        weak var picker: UIViewController?
+        var dismissed: (() -> Void)?
+
+        func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { .none }
+
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            picker = nil
+            dismissed?()
+        }
     }
 }
 
@@ -344,7 +361,6 @@ private struct TaskRowParameterPicker: View {
     private let today: Date
     @State private var original: TaskDraft
     @State private var tagError: String?
-    @State private var showingTime = false
 
     init(editing: TaskRowEditing, parameter: TaskRowParameter, tags: [String], now: Date, dismiss: @escaping () -> Void) {
         self.editing = editing
@@ -406,35 +422,17 @@ private struct TaskRowParameterPicker: View {
 
     @ViewBuilder private var dateControls: some View {
         let day = selectedDate.calendarDay(includesTime: hasTime)
-        if showingTime && hasTime {
+        DatePicker(parameter.title, selection: day, in: (field == .scheduled && !hasTime ? today : .distantPast)..., displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .accessibilityLabel(parameter.title)
+            .accessibilityIdentifier(parameter.rawValue + "-picker")
+        TaskTimeControl(enabled: Binding(get: { hasTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }),
+                        toggleID: parameter.rawValue + "-has-time") {
             DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel)
+                .datePickerStyle(.compact)
                 .labelsHidden()
                 .accessibilityIdentifier(parameter.rawValue + "-time-picker")
-        } else {
-            DatePicker(parameter.title, selection: day, in: (field == .scheduled && !hasTime ? today : .distantPast)..., displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .accessibilityLabel(parameter.title)
-                .accessibilityIdentifier(parameter.rawValue + "-picker")
-        }
-        HStack {
-            Toggle("Set time", isOn: Binding(get: { hasTime }, set: {
-                showingTime = $0
-                setDate(selectedDate.wrappedValue, hasTime: $0)
-            }))
-            .accessibilityIdentifier(parameter.rawValue + "-has-time")
-            if hasTime {
-                let value = showingTime
-                    ? selectedDate.wrappedValue.formatted(.dateTime.month().day())
-                    : selectedDate.wrappedValue.formatted(date: .omitted, time: .shortened)
-                Button(value) { showingTime.toggle() }
-                    .buttonStyle(.bordered)
-                    .fixedSize()
-                    .accessibilityLabel(showingTime ? "Edit date" : "Edit time")
-                    .accessibilityValue(value)
-                    .accessibilityIdentifier(parameter.rawValue + "-switch-picker")
-            }
         }
         HStack {
             Button("Reset", systemImage: "arrow.counterclockwise") {

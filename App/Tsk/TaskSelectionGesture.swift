@@ -168,7 +168,7 @@ final class TaskSelectionRecognizer: UIGestureRecognizer, UIGestureRecognizerDel
 
     private func eligibleRow(at point: CGPoint) -> TaskSelectionRow? {
         guard let store, viewport.contains(point), store.rowEditing == nil, !store.isSaving,
-              store.taskDrag == nil, store.selectionDateField == nil, store.presentedTaskPanels.isEmpty,
+              store.taskDrag == nil, store.selectionPicker == nil, store.presentedTaskPanels.isEmpty,
               let row = rows.first(where: { !$0.isEditing && $0.selectionSlot.contains(point) }),
               store.visibleTasks.contains(where: { $0.id == row.id && $0.canComplete }) else { return nil }
         return row
