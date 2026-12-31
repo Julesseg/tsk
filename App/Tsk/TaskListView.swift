@@ -18,9 +18,9 @@ struct TaskListView: View {
     var body: some View {
         GeometryReader { geometry in
         let keyboardInset = keyboardOverlap(in: geometry.frame(in: .global))
-        let isPickerClosed = store.selectionDateField == nil
-        let showsNavigator = !keyboardVisible && store.rowEditing?.isTextInputActive != true &&
-            (store.isDayPage || store.isSelectingTasks || hasWorkspaceFooter)
+        let isPickerClosed = store.selectionPicker == nil
+        let showsNavigator = store.isSelectingTasks || (!keyboardVisible && store.rowEditing?.isTextInputActive != true &&
+            (store.isDayPage || hasWorkspaceFooter))
         let footerHeight = (showsNavigator ? TaskWorkspaceFooter.reservedHeight : 0) + (store.isSelectingTasks ? selectionBarHeight : 0)
         let viewport = geometry.frame(in: .global)
         let rowViewport = viewport.divided(atDistance: footerHeight + keyboardInset, from: .maxYEdge).remainder
@@ -92,15 +92,15 @@ struct TaskListView: View {
         .onPreferenceChange(TaskSelectionRowsKey.self) { selectionScope.rows = Array($0.values) }
         .onPreferenceChange(TaskCalendarDropTargetsKey.self) { selectionScope.events = $0 }
         .overlay(alignment: .top) {
-            if store.selectionDateField != nil {
-                Button { store.selectionDateField = nil } label: {
+            if let picker = store.selectionPicker {
+                Button { store.selectionPicker = nil } label: {
                     Color.clear
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close date picker")
-                .accessibilityIdentifier("dismiss-selection-date")
+                .accessibilityLabel(picker == .tags ? "Close tags" : "Close date picker")
+                .accessibilityIdentifier(picker == .tags ? "dismiss-selection-tags" : "dismiss-selection-date")
             }
         }
         .overlay(alignment: .bottom) {
@@ -119,7 +119,7 @@ struct TaskListView: View {
                 }
             }
             .frame(width: geometry.size.width)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: store.selectionDateField)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: store.selectionPicker)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: store.isSelectingTasks)
         }
         .onChange(of: store.completionContext) { _, _ in store.endTaskSelection() }

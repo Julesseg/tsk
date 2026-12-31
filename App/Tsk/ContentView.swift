@@ -4,13 +4,12 @@ import TskNative
 import EventKit
 
 struct ContentView: View {
-    private enum DaySheetPhase { case hidden, presented, offscreen }
-
     private enum ProjectAction {
-        case rename(String), delete(String)
+        case create, rename(String), delete(String)
 
         var title: String {
             switch self {
+            case .create: "New project"
             case .rename: "Rename or move project"
             case .delete: "Delete project?"
             }
@@ -26,7 +25,7 @@ struct ContentView: View {
     @State private var opportunities: SynchronizationOpportunities
     @State private var calendar: TodayCalendarController
     @State private var daySheetSuspended = false
-    @State private var daySheetPhase = DaySheetPhase.hidden
+    @State private var daySheetPresented = false
     @State private var keyboardVisible = false
     @State private var isShowingSettings = false
     @State private var linkedStore: TaskStore?
@@ -59,17 +58,12 @@ struct ContentView: View {
             }
     }
 
-    private var opensRowDate: Bool {
-        let parameter = footerStore.rowEditing?.parameter
-        return parameter == .scheduled || parameter == .deadline
-    }
-
     private var presentsDaySheet: Binding<Bool> {
         Binding(get: {
             let editing = footerStore.rowEditing
-            let hidesForKeyboard = editing?.isCapture != false && (keyboardVisible || editing?.isTextInputActive == true)
-            let exitsForDate = opensRowDate && daySheetPhase == .presented
-            return (editing?.parameter == nil || exitsForDate) && editing?.scopeChoice == nil &&
+            let hidesForKeyboard = !footerStore.isSelectingTasks && editing?.isCapture != false &&
+                (keyboardVisible || editing?.isTextInputActive == true)
+            return editing?.scopeChoice == nil &&
                 !hidesForKeyboard && !isRequestingCapture && !isShowingSettings && !daySheetSuspended &&
                 automation.findResults == nil && automation.message == nil && projectAction == nil
         }, set: { _ in })
@@ -83,24 +77,13 @@ struct ContentView: View {
     var body: some View {
         workspaceWithEditor
             .sheet(isPresented: presentsDaySheet, onDismiss: {
-                daySheetPhase = .hidden
+                daySheetPresented = false
                 dayPaging.isCalendarVisible = false
                 if isRequestingCapture { beginCapture() }
             }) {
-                daySheet
-                    .background {
-                        if opensRowDate && daySheetPhase == .presented {
-                            TaskDaySheetExit(reduceMotion: reduceMotion) {
-                                guard opensRowDate, daySheetPhase == .presented else { return }
-                                var transaction = Transaction()
-                                transaction.disablesAnimations = true
-                                withTransaction(transaction) { daySheetPhase = .offscreen }
-                            }
-                        }
-                    }
-                    .onAppear { daySheetPhase = .presented }
+                daySheet.onAppear { daySheetPresented = true }
             }
-            .environment(\.workspaceDaySheetPresented, daySheetPhase != .hidden)
+            .environment(\.workspaceDaySheetPresented, daySheetPresented)
             .environment(\.workspaceKeyboardVisible, keyboardVisible)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in keyboardVisible = false }
@@ -111,10 +94,17 @@ struct ContentView: View {
                 set: { if !$0 { projectAction = nil } }
             ), presenting: projectAction) { action in
                 switch action {
-                case .rename(let source):
+                case .create, .rename:
                     TextField("Full project path", text: $projectName)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                case .delete: EmptyView()
+                }
+                switch action {
+                case .create:
+                    Button("Open project") { workspaceSelection.wrappedValue = .project(UTF8String(projectName)) }
+                        .disabled(projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                case .rename(let source):
                     Button("Save") { changeProject(source, to: projectName) }
                         .disabled(projectName.isEmpty || UTF8String(projectName) == UTF8String(source))
                 case .delete(let source):
@@ -123,6 +113,7 @@ struct ContentView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { action in
                 switch action {
+                case .create: Text("Save a task in this project to keep it in the menu.")
                 case .rename: Text("Edit the full path to rename or move this project and its subprojects.")
                 case .delete(let source): Text("Tasks in \(source) will keep their history but have no project. Subprojects and their tasks stay as they are.")
                 }
@@ -180,7 +171,10 @@ struct ContentView: View {
     }
 
     private var workspaceControls: TaskWorkspaceControls {
-        TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture)
+        TaskWorkspaceControls(workspace: store.navigationReturn == nil ? workspaceSelection : nil, capture: capture) {
+            projectName = ""
+            projectAction = .create
+        }
     }
 
     private var tasksWorkspace: some View {

@@ -163,20 +163,13 @@ private struct TaskRowEditorContent: View {
 
     private var project: some View {
         let name = editing.draft.taskDraft.project
-        let choices = Set((store.availableProjects + [name]).filter { !$0.isEmpty }.map { UTF8String($0) }).sorted()
+        let projects = name.isEmpty || store.availableProjects.contains(where: { UTF8String($0) == UTF8String(name) })
+            ? store.workspaceProjects : ProjectTree(store.availableProjects + [name])
         return Menu {
-            Picker("Project", selection: Binding(
-                get: { UTF8String(editing.draft.taskDraft.project) },
-                set: { editing.draft.taskDraft.project = $0.rawValue }
-            )) {
-                Text("No project").tag(UTF8String(""))
-                ForEach(choices) { Text($0.rawValue).tag($0) }
-            }
-            Button("New project…", systemImage: "folder.badge.plus") {
+            TaskWorkspaceControls.projectChoices(projects, newProject: {
                 onActivate()
                 editing.parameter = .project
-            }
-            .accessibilityIdentifier("row-new-project")
+            }) { editing.draft.taskDraft.project = $0?.rawValue ?? "" }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "folder")
@@ -188,6 +181,7 @@ private struct TaskRowEditorContent: View {
             .contentShape(Rectangle())
             .background { TaskMenuActivation(action: onActivate).allowsHitTesting(false).accessibilityHidden(true) }
         }
+        .menuOrder(.fixed)
         .font(.caption)
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
@@ -276,23 +270,67 @@ private struct TaskRowPickerPresentation<Picker: View>: ViewModifier {
     let parameter: TaskRowParameter
     var value: String? = nil
     @ViewBuilder let picker: () -> Picker
-    @Environment(\.workspaceDaySheetPresented) private var daySheetPresented
-    @Namespace private var presentationNamespace
+    @Environment(TaskURLController.self) private var automation
 
     func body(content: Content) -> some View {
         content
-            .matchedTransitionSource(id: parameter.id, in: presentationNamespace)
-            .popover(isPresented: Binding(
-                get: { editing.parameter == parameter && !daySheetPresented },
-                set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
-            ), attachmentAnchor: .rect(.bounds)) {
-                TaskRowPickerPanel(content: picker)
-                    .navigationTransition(.zoom(sourceID: parameter.id, in: presentationNamespace))
-                    .presentationCompactAdaptation(.popover)
+            .background {
+                TaskRowPopover(isPresented: Binding(
+                    get: { editing.parameter == parameter },
+                    set: { if !$0 && editing.parameter == parameter { editing.parameter = nil } }
+                )) {
+                    TaskRowPickerPanel(content: picker).environment(automation)
+                }
+                .allowsHitTesting(false)
             }
             .accessibilityLabel(parameter.title)
             .accessibilityValue(value ?? parameter.value(in: editing.draft.taskDraft) ?? "Not set")
             .accessibilityIdentifier("row-" + parameter.rawValue)
+    }
+}
+
+private struct TaskRowPopover<Content: View>: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeUIViewController(context: Context) -> Anchor { Anchor() }
+
+    func updateUIViewController(_ anchor: Anchor, context: Context) {
+        guard isPresented else {
+            anchor.picker?.dismiss(animated: !reduceMotion)
+            anchor.picker = nil
+            return
+        }
+        guard anchor.picker == nil, let root = anchor.view.window?.rootViewController else { return }
+        let picker = UIHostingController(rootView: content())
+        picker.sizingOptions = .preferredContentSize
+        picker.view.backgroundColor = .clear
+        picker.modalPresentationStyle = .popover
+        picker.preferredTransition = .zoom { [weak anchor] _ in anchor?.view }
+        let popover = picker.popoverPresentationController
+        popover?.sourceView = anchor.view
+        popover?.sourceRect = anchor.view.bounds
+        popover?.delegate = anchor
+        anchor.dismissed = { isPresented = false }
+        anchor.picker = picker
+        (root.presentedViewController ?? root).present(picker, animated: !reduceMotion)
+    }
+
+    static func dismantleUIViewController(_ anchor: Anchor, coordinator: ()) {
+        anchor.picker?.dismiss(animated: false)
+    }
+
+    final class Anchor: UIViewController, UIPopoverPresentationControllerDelegate {
+        weak var picker: UIViewController?
+        var dismissed: (() -> Void)?
+
+        func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { .none }
+
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            picker = nil
+            dismissed?()
+        }
     }
 }
 
@@ -389,11 +427,11 @@ private struct TaskRowParameterPicker: View {
             .labelsHidden()
             .accessibilityLabel(parameter.title)
             .accessibilityIdentifier(parameter.rawValue + "-picker")
-        Toggle("Set time", isOn: Binding(get: { hasTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }))
-            .accessibilityIdentifier(parameter.rawValue + "-has-time")
-        if hasTime {
+        TaskTimeControl(enabled: Binding(get: { hasTime }, set: { setDate(selectedDate.wrappedValue, hasTime: $0) }),
+                        toggleID: parameter.rawValue + "-has-time") {
             DatePicker("Time", selection: selectedDate, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.compact)
+                .labelsHidden()
                 .accessibilityIdentifier(parameter.rawValue + "-time-picker")
         }
         HStack {

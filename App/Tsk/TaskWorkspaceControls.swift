@@ -27,11 +27,12 @@ struct TaskDaySheetSuspended: PreferenceKey {
 @MainActor struct TaskWorkspaceControls {
     let workspace: Binding<WorkspaceView>?
     let capture: () -> Void
+    var newProject: (() -> Void)?
 
-    static func menu(_ workspace: Binding<WorkspaceView>, projects: ProjectTree) -> some View {
+    static func menu(_ workspace: Binding<WorkspaceView>, projects: ProjectTree, newProject: (() -> Void)?) -> some View {
         Menu {
             Section("Projects") {
-                projectChoices(projects) { workspace.wrappedValue = .project($0) }
+                projectChoices(projects, newProject: newProject) { workspace.wrappedValue = .project($0) }
             }
         } label: {
             Image(systemName: "line.3.horizontal")
@@ -46,9 +47,12 @@ struct TaskDaySheetSuspended: PreferenceKey {
         .accessibilityIdentifier("workspace-menu")
     }
 
-    @ViewBuilder static func projectChoices(_ projects: ProjectTree, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
+    @ViewBuilder static func projectChoices(_ projects: ProjectTree, newProject: (() -> Void)? = nil, select: @escaping @MainActor (UTF8String?) -> Void) -> some View {
         Button("No project") { select(nil) }
         projectRows(projects.active, select: select)
+        if let newProject {
+            Button("New project…", systemImage: "folder.badge.plus", action: newProject)
+        }
         if !projects.archived.isEmpty {
             Menu("Archived projects", systemImage: "archivebox") {
                 projectRows(projects.archived, select: select)

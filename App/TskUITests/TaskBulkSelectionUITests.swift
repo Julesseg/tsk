@@ -65,10 +65,22 @@ import XCTest
     }
 
     func testOrganizeSelectedTasksAndRetainVisibleSelection() async throws {
-        let app = try launch()
+        let app = try launch(animationsEnabled: true)
         selectPair(app)
+        let sheet = app.scrollViews["planner-sheet-content"]
+        let compactFrame = sheet.frame
+        app.buttons["selection-tags"].tap()
+        let search = app.textFields["selection-tag-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertEqual(sheet.frame, compactFrame)
+        replaceTaskText(search, with: "next")
+        XCTAssertTrue(sheet.exists)
+        app.buttons["Add tag"].tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(sheet.frame, compactFrame)
         app.buttons["selection-project"].tap()
-        app.buttons["Dispatch"].tap()
+        XCTAssertTrue(app.buttons["Archived projects"].waitForExistence(timeout: 5))
+        app.buttons["project-Work.Dispatch"].tap()
         let apply = app.buttons["task-selection-apply"]
         XCTAssertEqual(apply.label, "Apply to 2")
         apply.tap()
@@ -76,7 +88,8 @@ import XCTest
         let saved = try await storedTasks(app, checkpoint: "organized")
         for id in [first, second] {
             XCTAssertEqual(app.buttons["complete-task-row-" + id].value as? String, "Selected")
-            XCTAssertEqual(saved[id]?["project"], "Dispatch")
+            XCTAssertEqual(saved[id]?["project"], "Work.Dispatch")
+            XCTAssertEqual(saved[id]?["tag_next"], "")
         }
     }
 
@@ -88,8 +101,17 @@ import XCTest
         for field in ["scheduled", "deadline"] {
             app.buttons["selection-" + field].tap()
             XCTAssertEqual(sheet.frame, compactFrame)
-            setDatePickerTime(true, toggle: app.switches["selection-set-time"].firstMatch)
-            app.datePickers["selection-time-picker"].buttons.firstMatch.tap()
+            let toggle = app.switches["selection-set-time"].firstMatch
+            let switchFrame = toggle.frame
+            let time = app.datePickers["selection-time-picker"]
+            XCTAssertFalse(time.exists)
+            let thumb = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+            let end = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+            thumb.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+            XCTAssertTrue(time.waitForExistence(timeout: 10))
+            XCTAssertEqual(toggle.value as? String, "1")
+            XCTAssertEqual(toggle.frame, switchFrame)
+            time.buttons.firstMatch.tap()
             let minutes = app.pickerWheels.element(boundBy: 1)
             XCTAssertTrue(minutes.waitForExistence(timeout: 5))
             XCTAssertEqual(sheet.frame, compactFrame)
@@ -98,7 +120,7 @@ import XCTest
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS ':01'"), object: picker)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
             let staged = try XCTUnwrap(picker.value as? String)
-            app.buttons["PopoverDismissRegion"].tap()
+            picker.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
             XCTAssertTrue(minutes.waitForNonExistence(timeout: 5))
             XCTAssertEqual(picker.value as? String, staged)
             app.buttons["close-selection-date"].tap()
@@ -317,7 +339,8 @@ import XCTest
         } else {
             add(first, attributes)
             add(second, ["description": "Second selection task", "status": "pending"])
-            add(third, ["description": "Third selection task", "status": "pending", "project": "Dispatch"])
+            add(third, ["description": "Third selection task", "status": "pending", "project": "Work.Dispatch"])
+            add("A0000000-0000-0000-0000-000000000004", ["description": "Older task", "status": "completed", "project": "archive.Old"])
         }
         app.launchEnvironment["TSK_TEST_RECORDED_RECURRENCE"] = String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self)
         app.launch()

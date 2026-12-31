@@ -54,6 +54,7 @@ final class TskUITests: XCTestCase {
         tapTaskControl(menu, app: app)
         let archived = app.buttons["Archived projects"]
         XCTAssertTrue(archived.waitForExistence(timeout: 5))
+        XCTAssertLessThan(app.buttons["New project…"].frame.midY, archived.frame.midY)
         XCTAssertTrue(projectButton("history").exists)
         XCTAssertFalse(projectButton("ios").exists)
         tapTaskControl(archived, app: app)
@@ -67,6 +68,13 @@ final class TskUITests: XCTestCase {
         XCTAssertFalse(archived.exists)
         tapTaskControl(projectButton("ios"), app: app)
         XCTAssertTrue(taskRow(named: "iOS task", app: app).waitForExistence(timeout: 5))
+        tapTaskControl(menu, app: app)
+        tapTaskControl(app.buttons["New project…"], app: app)
+        let project = app.alerts["New project"]
+        XCTAssertTrue(project.textFields.firstMatch.waitForExistence(timeout: 5))
+        project.typeText("app.next")
+        tapTaskControl(project.buttons["Open project"], app: app)
+        XCTAssertTrue(app.navigationBars["app.next"].waitForExistence(timeout: 5))
         openPlanner(app: app)
         assertTodayTaskList(app)
     }
